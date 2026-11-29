@@ -9,7 +9,7 @@ import { AddDelegates } from './AddDelegates';
 import { DeliverCards, EmailDialog, PrintDialog } from './Deliver';
 import { EventForm } from './EventForm';
 import { bodyOf, newDraft, type EventDraft } from './eventDraft';
-import type { EventDetail, EventOptions, VisitorEvent } from './eventsApi';
+import type { DesignList, EventDetail, EventOptions, VisitorEvent } from './eventsApi';
 
 const STEPS = ['Event', 'Add delegates', 'Check the list', 'Create passes', 'Print and email'];
 
@@ -23,7 +23,10 @@ export function NewEventPage() {
   const [sub, setSub] = useState('add');
   const [dialog, setDialog] = useState<'print' | 'email' | null>(null);
   const detail = useApi<EventDetail>(step === 4 && event ? `/visitor-events/${event.id}` : null, { refetchIntervalMs: 3000 });
-  const d = draft ?? (options ? newDraft(options) : null);
+  // A school that saved its own badge design (its Word name tag) gets it by default.
+  const designs = useApi<DesignList>('/visitor-events/designs');
+  const first = designs.data?.designs[0]?.id ?? '';
+  const d = draft ?? (options && designs.data ? { ...newDraft(options), designId: first } : null);
   const current = detail.data?.event ?? event;
 
   const create = async () => {

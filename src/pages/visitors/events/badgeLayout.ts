@@ -9,7 +9,7 @@ export const FRONT = {
   nameBase: 80.5, nameBaseWithRole: 74, twoLineBases: [67, 88] as const, twoLineBasesWithRole: [58, 76.5] as const, roleBase: 92,
   programmeBase: 102.5, programmeBaseWithRole: 108, datesBase: 122, datesBaseWithRole: 125.5, barCentre: 137.5, barHeight: 6, textMax: 236,
 };
-export const BACK = { qr: { x: 18, y: (CARD.h - 104.9) / 2, size: 104.9 }, text: { x: 143, w: 101 } };
+export const BACK = { qr: { x: 19, y: (CARD.h - 116) / 2, size: 116 }, text: { x: 154, w: 92 } };
 
 export interface BadgeSettings {
   showLogo: boolean; logoDx: number; nameSize: number; nameColor: string; showProgramme: boolean; programmeLabel: string; showDates: boolean; datesLabel: string; showCompany: boolean; showRole: boolean; barColor: string | null;
