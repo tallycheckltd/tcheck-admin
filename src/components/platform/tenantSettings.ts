@@ -15,6 +15,7 @@ export const defaultFeatures: Required<SchoolFeatures> = {
   cohortMoves: false,
   classChanges: false,
   visitors: false,
+  visitorEvents: false,
   leadershipDigest: false,
 };
 

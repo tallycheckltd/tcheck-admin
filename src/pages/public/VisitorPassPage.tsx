@@ -20,9 +20,11 @@ import { API_BASE } from '../../lib/apiBase';
  * email link scanner (Microsoft Safe Links, Gmail) that loads the page can't take the pass first.
  *
  * 2026-11-22: one tap from the email. On a phone the pass opens by itself as soon as the page is
- * actually on screen (link scanners run as desktop or headless browsers, so they never qualify). On a
- * computer the page asks the visitor to open it on their phone instead: a QR of this page's address for
- * the phone camera, with "use this computer" as a second choice.
+ * actually on screen (link scanners run as desktop or headless browsers, so they never qualify).
+ *
+ * 2026-11-29: only a phone or tablet can own a pass; the server decides which this is (passDeviceKind)
+ * and a computer never locks it. There the page shows the visit and a QR of its own address for the
+ * phone's camera, with no gate QR and no code.
  */
 
 type Status = 'VALID' | 'NOT_YET_VALID' | 'USED' | 'EXPIRED' | 'CANCELLED';
@@ -48,7 +50,11 @@ interface Pass {
   onSite?: boolean;
   /** Not on any phone yet: the visitor taps "Open my pass" to lock it to this one. */
   needsOpen?: boolean;
+  /** The server sees a computer: show how to open the pass on a phone, and nothing that opens a gate. */
+  computer?: boolean;
   deviceKey?: string;
+  /** A conference delegate's pass (2026-11-29): the same QR as the printed badge, on any device, never locked. */
+  event?: { name: string; programme: string; days: string[]; dayStart: string; dayEnd: string; badgeNumber: number | null; role: string | null; guestName: string; qr: string | null; openNow: boolean; nextOpensAt: string | null };
 }
 interface Credential { value: string; state: 'PENDING' | 'LIVE'; validUntil: string }
 
@@ -87,6 +93,13 @@ function when(from: string, until: string) {
   return { day: same ? d(from) : `${d(from)} – ${d(until)}`, time: `${t(from)} – ${t(until)}`, ends: `${same ? '' : `${d(until)}, `}${t(until)}` };
 }
 
+function eventNote(p: Pass): string {
+  const e = p.event!;
+  if (p.status === 'CANCELLED') return 'This pass no longer works. Ask the events team if that is unexpected.';
+  if (p.status === 'EXPIRED' || p.status === 'USED') return `${e.name} is over. Thank you for coming.`;
+  return `${e.name}. Come and go between ${e.dayStart} and ${e.dayEnd} on the event days.`;
+}
+
 export function VisitorPassPage() {
   const { qrToken } = useParams();
   const [pass, setPass] = useState<Pass | null>(null);
@@ -101,7 +114,9 @@ export function VisitorPassPage() {
 
   const headers = useCallback((): Record<string, string> => {
     const k = qrToken ? readKey(qrToken) : null;
-    return k ? { 'X-Pass-Device': k } : {};
+    // Safari on an iPad calls itself a Mac; its touch points are the only way to tell them apart.
+    const touch = { 'X-Pass-Touch': String(navigator.maxTouchPoints ?? 0) };
+    return k ? { ...touch, 'X-Pass-Device': k } : touch;
   }, [qrToken]);
 
   const load = useCallback(() => {
@@ -136,7 +151,7 @@ export function VisitorPassPage() {
   // One tap from the email: on a phone, open the pass as soon as the page is really on screen.
   const [phone] = useState(isLikelyPhone);
   const [autoTried, setAutoTried] = useState(false);
-  const needsOpen = !!pass?.needsOpen && (pass.status === 'VALID' || pass.status === 'NOT_YET_VALID');
+  const needsOpen = !!pass?.needsOpen && !pass.computer && (pass.status === 'VALID' || pass.status === 'NOT_YET_VALID');
   useEffect(() => {
     if (!needsOpen || !phone || autoTried) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -160,7 +175,7 @@ export function VisitorPassPage() {
     void fetch(`${API_BASE}/public/visitor-pass/${encodeURIComponent(qrToken)}/activate`, { method: 'POST', cache: 'no-store', credentials: 'include', headers: { 'Content-Type': 'application/json', ...headers() }, body: '{}' }).catch(() => null);
   }, [qrToken, pass?.canStage, headers]);
   const opensAtMs = pass ? new Date(pass.opensAt).getTime() : null;
-  const waiting = !!pass && !pass.needsOpen && !pass.canActivate && pass.barrier && pass.status !== 'USED' && pass.status !== 'EXPIRED' && pass.status !== 'CANCELLED';
+  const waiting = !!pass && !pass.event && !pass.needsOpen && !pass.computer && !pass.canActivate && pass.barrier && pass.status !== 'USED' && pass.status !== 'EXPIRED' && pass.status !== 'CANCELLED';
   useEffect(() => { if (waiting && opensAtMs && now >= opensAtMs) load(); }, [waiting, opensAtMs, now, load]);
 
   // Inside the window: today's QR. Poll quickly until the barrier has it, then every minute (a code
@@ -187,6 +202,10 @@ export function VisitorPassPage() {
     const refresh = setInterval(load, 5 * 60_000);
     return () => { stop = true; clearTimeout(timer); clearInterval(refresh); };
   }, [qrToken, pass?.canActivate, headers, load]);
+
+  // A conference pass stays right through the day: in or out, the hours, and a reprinted badge's new QR.
+  const isEvent = !!pass?.event;
+  useEffect(() => { if (!isEvent) return undefined; const t = setInterval(load, 60_000); return () => clearInterval(t); }, [isEvent, load]);
 
   const status = pass ? STATUS[pass.status] : null;
   const live = pass?.status === 'VALID' || pass?.status === 'NOT_YET_VALID';
@@ -218,7 +237,7 @@ export function VisitorPassPage() {
               <div className="flex items-center gap-3 px-6 pt-6">
                 {pass.logoUrl && <img src={`${API_BASE}${pass.logoUrl}`} alt="" className="h-10 w-10 rounded-xl object-contain bg-white" />}
                 <div className="min-w-0">
-                  <p className="text-xs uppercase tracking-[0.14em] text-slate-500">Visitor pass</p>
+                  <p className="text-xs uppercase tracking-[0.14em] text-slate-500">{pass.event ? 'Event pass' : 'Visitor pass'}</p>
                   <p className="truncate font-semibold text-slate-950 dark:text-white">{pass.schoolName}</p>
                 </div>
               </div>
@@ -226,12 +245,12 @@ export function VisitorPassPage() {
 
               <div className={`mx-6 mt-4 flex items-start gap-3 rounded-2xl px-4 py-3 ring-1 ${status.tone}`} role="status">
                 <status.icon size={22} className="mt-0.5 shrink-0" />
-                <div><p className="font-semibold">{status.label}</p><p className="text-sm opacity-90">{pass.status === 'VALID' && !pass.barrier ? 'Give the code below and your ID to the guard.' : status.note}</p></div>
+                <div><p className="font-semibold">{pass.event && pass.status === 'VALID' && !pass.event.openNow ? 'Between event hours' : pass.event && pass.status === 'USED' ? 'Over' : status.label}</p><p className="text-sm opacity-90">{pass.event ? eventNote(pass) : live && pass.needsOpen ? 'Open it on this phone to use it.' : pass.status === 'VALID' && pass.computer ? 'Open it on your phone to use it.' : pass.status === 'VALID' && !pass.barrier ? 'Give the code below and your ID to the guard.' : status.note}</p></div>
               </div>
 
-              {live && pass.needsOpen && phone && (
+              {live && pass.needsOpen && (
                 <div className="px-6 pt-6 text-center">
-                  {opening || !autoTried
+                  {opening || (phone && !autoTried)
                     ? <p className="flex items-center justify-center gap-2 py-6 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" />Opening your pass on this phone…</p>
                     : (
                       <button type="button" onClick={openHere}
@@ -242,20 +261,35 @@ export function VisitorPassPage() {
                   <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Your pass works on this phone only.</p>
                 </div>
               )}
-              {live && pass.needsOpen && !phone && (
+              {live && pass.event && (
                 <div className="px-6 pt-6 text-center">
-                  <p className="font-semibold text-slate-950 dark:text-white">Open your pass on your phone</p>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Point your phone's camera at this code. Your pass works on one device only, and you'll need it at the flap barrier.</p>
-                  <div className="mx-auto mt-4 inline-block rounded-2xl bg-white p-3 ring-1 ring-slate-200">
-                    <QRCodeSVG value={window.location.href} size={168} level="M" marginSize={0} title="Open this pass on your phone" />
-                  </div>
-                  <button type="button" onClick={openHere} disabled={opening}
-                    className="mt-4 inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-[#004aad] ring-1 ring-[#004aad]/30 hover:bg-[#004aad]/5 disabled:opacity-60 dark:text-blue-300">
-                    {opening && <Loader2 size={14} className="animate-spin" />}Use this computer instead
-                  </button>
+                  {pass.barrier && pass.event.qr && (
+                    <>
+                      <div className="mx-auto inline-block rounded-2xl bg-white p-4 ring-1 ring-slate-200"><QRCodeSVG value={pass.event.qr} size={208} level="M" marginSize={0} title="Event pass QR code" /></div>
+                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{pass.event.openNow ? (pass.onSite ? 'Scan it at the exit flap barrier on your way out, and again when you come back.' : 'Scan this at the flap barrier.') : pass.event.nextOpensAt ? `It opens the flap barrier from ${new Date(pass.event.nextOpensAt).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.` : ''}</p>
+                      <p className="text-sm text-slate-600 dark:text-slate-400">Your printed badge carries the same QR.</p>
+                    </>
+                  )}
+                  {pass.code && (
+                    <>
+                      <p className="mt-5 text-xs uppercase tracking-[0.14em] text-slate-500">{pass.barrier ? 'If a scan fails, give the desk this code' : 'Give this code at the registration desk'}</p>
+                      <p className="mt-1 font-mono text-4xl font-bold tracking-[0.25em] text-slate-950 dark:text-white tabular-nums" aria-label={`Desk code ${pass.code.split('').join(' ')}`}>{pass.code}</p>
+                    </>
+                  )}
+                  <p className="mt-4 text-sm font-medium text-slate-700 dark:text-slate-300">{pass.event.guestName}{pass.event.role ? ` · ${pass.event.role}` : ''} · Badge {String(pass.event.badgeNumber ?? 0).padStart(4, '0')}</p>
                 </div>
               )}
-              {live && !pass.needsOpen && (
+              {live && pass.computer && (
+                <div className="px-6 pt-6 text-center">
+                  <p className="font-semibold text-slate-950 dark:text-white">Open your pass on your phone</p>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Scan this with your phone camera. You will need your phone at the entrance, and the pass stays on the phone that opens it.</p>
+                  <div className="mx-auto mt-4 inline-block rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+                    <QRCodeSVG value={window.location.href} size={192} level="M" marginSize={0} title="Open this pass on your phone" />
+                  </div>
+                  <p className="mt-3 text-xs text-slate-500">This code opens the page on your phone. It does not open the flap barrier.</p>
+                </div>
+              )}
+              {live && !pass.needsOpen && !pass.computer && !pass.event && (
                 <div className="px-6 pt-6 text-center">
                   {pass.barrier && beforeWindow && opensAt && (
                     <div className="rounded-2xl bg-slate-50 px-4 py-6 dark:bg-white/5">
@@ -288,7 +322,7 @@ export function VisitorPassPage() {
                 {pass.hostName && (
                   <div className="flex items-start gap-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300"><UserRound size={18} /></span>
-                    <div><p className="text-xs uppercase tracking-wide text-slate-500">Invited by</p>
+                    <div><p className="text-xs uppercase tracking-wide text-slate-500">{pass.event ? 'Hosted by' : 'Invited by'}</p>
                       <p className="font-semibold text-slate-950 dark:text-white">{pass.hostName}</p>
                       {(pass.hostTitle || pass.purpose) && <p className="text-sm text-slate-600 dark:text-slate-400">{[pass.hostTitle, pass.purpose].filter(Boolean).join(' · ')}</p>}</div>
                   </div>
@@ -297,8 +331,8 @@ export function VisitorPassPage() {
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"><CalendarClock size={18} /></span>
                   <div><p className="text-xs uppercase tracking-wide text-slate-500">Valid only</p>
                     <p className="font-semibold text-slate-950 dark:text-white">{w.day}</p>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 tabular-nums">{w.time} · {pass.status === 'EXPIRED' ? 'expired' : `expires ${w.ends}`}</p>
-                    {pass.multiDay && live && <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Come and go as needed between these dates — show this pass each time you arrive.</p>}</div>
+                    <p className="text-sm text-slate-600 dark:text-slate-400 tabular-nums">{pass.event ? `${pass.event.dayStart} – ${pass.event.dayEnd} each day` : w.time} · {pass.status === 'EXPIRED' ? 'expired' : `expires ${w.ends}`}</p>
+                    {pass.multiDay && live && !pass.event && <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Come and go as needed between these dates — show this pass each time you arrive.</p>}</div>
                 </div>
               </div>
             </div>

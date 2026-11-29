@@ -42,14 +42,14 @@ export const CRED_STATE: Record<string, ['green' | 'blue' | 'red' | 'purple' | '
 };
 export const END_REASON: Record<string, string> = {
   OUT_SCAN: 'Scanned out', WINDOW_ENDED: 'Day ended', ROTATED: 'Replaced by a new code', CANCELLED: 'Invite cancelled', REVOKED_BY_ICT: 'Revoked by ICT',
-  DEVICE_RESET: 'Pass moved to another phone', BLOCKED: 'Visitor blocked', SUSPENDED: 'Access suspended',
+  DEVICE_RESET: 'Pass moved to another phone', REPRINTED: 'Badge reprinted', REMOVED_FROM_EVENT: 'Removed from event', BLOCKED: 'Visitor blocked', SUSPENDED: 'Access suspended',
 };
 export const JOB_KIND: Record<string, string> = {
   SYNC_IDENTITY: 'Update a person in BioStar', OPEN_DOOR: 'Open a barrier', ENROLL_FINGERPRINT: 'Enrol a fingerprint', DELETE_BIOMETRIC: 'Delete fingerprints',
   RECONCILE: 'BioStar check', SELF_TEST: 'Self-test', REVOKE: 'Remove access', GRANT_VISITOR: 'Give a visitor access (old)', GRANT_WALKIN: 'Give a walk-in access (old)', GRANT_DELEGATE: 'Give a delegate access (old)',
 };
 export const ALERT_KIND: Record<string, string> = {
-  SECOND_DEVICE: 'Pass opened on a second phone', USED_PASS_TRIED: 'Used pass tried again', ANTI_PASSBACK: 'Second entry refused', TWO_READERS: 'Same person at two barriers',
+  SECOND_DEVICE: 'Pass opened on a second phone', USED_PASS_TRIED: 'Used pass tried again', ANTI_PASSBACK: 'Second entry refused', TWO_READERS: 'Same person at two barriers', SHARED_BADGE: 'Badge used by two people',
   TABLET_CODE_GUESSING: 'Wrong codes at a tablet', CONNECTOR_OFFLINE: 'Connector offline', DOOR_FORCED: 'Forced passage / tailgating',
 };
 export const DOOR_STATE: Record<string, ['green' | 'blue' | 'red' | 'purple' | 'gray' | 'yellow', string]> = {

@@ -25,6 +25,9 @@ export interface VisitorInvite {
   checkInAt: string | null;
   checkOutAt: string | null;
   guestCompany: string | null;
+  /** What the pass is open on (null: not opened yet, or locked before 29 Nov 2026). */
+  deviceKind?: 'phone' | 'tablet' | 'computer' | null;
+  deviceBoundAt?: string | null;
 }
 
 export interface AdminVisit {
@@ -45,6 +48,8 @@ export interface AdminVisit {
   checkInGate: string | null;
   checkOutGate: string | null;
   invited: boolean;
+  /** Walk-in pass emailed at check-in (2026-11-29). */
+  pass?: { emailMasked: string | null; until: string; over: boolean; active: boolean } | null;
   minutesOnSite: number;
   overstay: boolean;
 }
@@ -89,11 +94,20 @@ export interface VisitorSettings {
   requireIdTickForCodes?: boolean;
   emailHostOnArrival: boolean;
   retentionDays: number;
+  /** Conference badges (2026-11-29): staff who run events, and automatic deletion of delegates' details (null = kept). */
+  walkInPass?: boolean;
+  walkInMinutes?: number;
+  walkInPurposes?: { purpose: string; minutes: number | null }[];
+  dayEndsAt?: string;
+  eventTeam?: string[];
+  eventRetentionDays?: number | null;
 }
 
 export interface VisitorSettingsResponse {
   settings: VisitorSettings;
   inviterRoles: { role: string; label: string }[];
+  /** Present where Events & badges is on: the people who can be put on the events team. */
+  staff?: { id: string; name: string; role: string }[];
 }
 
 /** A past guest, for "Invite again" (GET /visitors/guests). The ID number is only ever masked here. */

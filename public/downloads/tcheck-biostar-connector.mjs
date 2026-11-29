@@ -66,7 +66,7 @@
  *   - user list rows count QR codes in qr_count, not card_count;
  *   - BioStar accepts an empty card_id and makes a blank card: the connector refuses one;
  *   - a card taken off a user stays in BioStar's card list for ever. The connector now deletes the
- *     Tcheck codes it releases (TCQ/TCD/TCV prefixes only; a school's own cards and reusable walk-in
+ *     Tcheck codes it releases (TCQ/TCD/TCV/TCB prefixes only; a school's own cards and reusable walk-in
  *     tags are never deleted). DELETE /api/cards?id= takes ONE id per call on a real server.
  *
  * 1.4.1 (2026-11-22) — found running it on the real test server: on WINDOWS the connector exited at
@@ -90,6 +90,16 @@
  * session over /wsapi can come back 500 "Authentication WebSocket are missing" because BioStar has not
  * registered the socket yet. Now it waits a moment and retries (up to 5 times) instead of dropping
  * the stream.
+ *
+ * 1.5.2 (2026-11-25) — seen on the real server: BioStar refuses some e-mail addresses that Tcheck
+ * accepts. An address with "+" (name+tag@gmail.com) gets 500 "Unknown exception" (code 131079), and
+ * an address already on another BioStar user gets 400 "E-mail already exists." (a repeat visitor,
+ * or a delegate who is also invited as a visitor). The user was never created, so the pass never
+ * reached the readers. Now, when BioStar refuses the e-mail, the user is saved without it: the
+ * e-mail is only a label in BioStar, Tcheck keeps the real one, and readers never use it.
+ *
+ * 1.6.0 (2026-11-29) — conference badges: TCB… codes are cleaned up like the other Tcheck codes, and a
+ * visitor user can be deleted (30 days after the visit, only when marked Tcheck and switched off).
  */
 
 import fs from 'node:fs';
@@ -97,7 +107,7 @@ import https from 'node:https';
 import tls from 'node:tls';
 import crypto from 'node:crypto';
 
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 const MARKER = 'Tcheck'; // department on every BioStar user the connector creates
 
 /** --config <file> (or CONNECTOR_CONFIG): KEY=VALUE lines. Values already in the environment win. */
@@ -130,6 +140,7 @@ const CFG = {
   jobEveryMs: Number(env('JOB_POLL_MS', 3000)),
   /** Long-poll: Tcheck holds the claim open until work arrives (at most this long). 0 = plain polling. */
   jobWaitMs: Number(env('JOB_WAIT_MS', 25000)),
+  jobConcurrency: Math.min(8, Math.max(1, Number(env('JOB_CONCURRENCY', 4)) || 4)),
   doorStateEveryMs: Number(env('DOOR_STATE_MS', 15000)),
   heartbeatEveryMs: Number(env('HEARTBEAT_MS', 60000)),
   inventoryEveryMs: Number(env('INVENTORY_MS', 600000)),
@@ -331,6 +342,13 @@ class BioStarError extends Error {
   constructor(message, status, body) { super(message); this.status = status; this.body = body; }
 }
 
+/** BioStar's ways of refusing an e-mail on a user (2.9.12.31): see 1.5.2 above. */
+function emailRefused(e) {
+  const msg = String(e.body?.Response?.message ?? '');
+  const code = String(e.body?.Response?.code ?? '');
+  return /e-?mail/i.test(msg) || code === '131079' || (e.status >= 500 && /unknown exception/i.test(msg));
+}
+
 const BS = {
   session: null,
   cardShape: null, // 'collection' | 'flat', learned from the first card this server accepts
@@ -367,6 +385,21 @@ const BS = {
     return data ?? {};
   },
 
+  /**
+   * POST or PUT a user. When BioStar refuses the e-mail ("+" in it gives 500 "Unknown exception";
+   * one already on another user gives 400 "E-mail already exists."), the same write goes again
+   * without the e-mail. Any other refusal is passed on as it was.
+   */
+  async writeUser(method, path, user) {
+    try { return await this.call(method, path, { User: user }); } catch (e) {
+      if (!user.email || !(e instanceof BioStarError) || !emailRefused(e)) throw e;
+      const { email, ...rest } = user;
+      const data = await this.call(method, path, { User: method === 'PUT' ? { ...rest, email: '' } : rest });
+      log('warn', 'BioStar refused the e-mail; user saved without it', { userId: user.user_id ?? path.split('/').pop(), reason: e.body?.Response?.message ?? e.message });
+      return data;
+    }
+  },
+
   /** BioStar wraps lists as { XxxCollection: { rows: [...] } } — take the rows whatever the name. */
   rows(data) {
     for (const [k, v] of Object.entries(data ?? {})) if (/Collection$/.test(k) && Array.isArray(v?.rows)) return v.rows;
@@ -394,10 +427,10 @@ const BS = {
     const existing = await this.getUser(p.userId);
     if (existing) {
       if (!this.ours(existing)) throw new BioStarError(`BioStar user_id ${p.userId} already belongs to someone not made by Tcheck; refusing to change it`, 409, null);
-      await this.call('PUT', `/api/users/${encodeURIComponent(p.userId)}`, { User: fields });
+      await this.writeUser('PUT', `/api/users/${encodeURIComponent(p.userId)}`, fields);
       return 'updated';
     }
-    await this.call('POST', '/api/users', { User: { user_id: String(p.userId), ...(p.userGroupId ? { user_group_id: { id: Number(p.userGroupId) || p.userGroupId } } : { user_group_id: { id: 1 } }), ...fields } });
+    await this.writeUser('POST', '/api/users', { user_id: String(p.userId), ...(p.userGroupId ? { user_group_id: { id: Number(p.userGroupId) || p.userGroupId } } : { user_group_id: { id: 1 } }), ...fields });
     return 'created';
   },
 
@@ -459,7 +492,7 @@ const BS = {
     let deleted = 0;
     for (const c of before ?? []) {
       const id = String(c?.id ?? ''); const value = String(c?.card_id ?? c?.display_card_id ?? '');
-      if (!id || keep.has(id) || !/^TC[QDV][0-9A-Z]{6,}$/.test(value)) continue;
+      if (!id || keep.has(id) || !/^TC[QDVB][0-9A-Z]{6,}$/.test(value)) continue;
       try { await this.call('DELETE', `/api/cards?id=${encodeURIComponent(id)}`); deleted += 1; } catch { /* leave it */ }
     }
     return deleted;
@@ -526,18 +559,25 @@ const BS = {
     const existing = await this.getUser(p.userId);
     if (existing && !this.ours(existing)) throw new BioStarError(`BioStar user_id ${p.userId} already belongs to someone not made by Tcheck; refusing to change it`, 409, null);
     const enabled = !!p.enabled && !!p.accessGroupId;
+    // 1.6.0: a visitor from over a month ago leaves BioStar altogether, so its user list doesn't grow forever.
+    if (p.remove && !enabled) {
+      if (!existing) return { user: 'already gone', enabled: false, cards: 0, cardsDeleted: 0 };
+      const cleaned = await this.deleteReleasedCards(existing.cards, []);
+      await this.call('DELETE', `/api/users?id=${encodeURIComponent(p.userId)}`).catch(async () => this.call('DELETE', `/api/users/${encodeURIComponent(p.userId)}`));
+      return { user: 'removed', enabled: false, cards: 0, cardsDeleted: cleaned };
+    }
     const fields = {
       name: String(p.name ?? p.userId).slice(0, 48), department: MARKER, disabled: enabled ? 'false' : 'true',
       start_datetime: this.dt(p.startAt ?? new Date().toISOString()), expiry_datetime: this.dt(enabled ? p.endAt : new Date().toISOString()),
       ...(p.email ? { email: p.email } : {}),
     };
     if (!existing) {
-      await this.call('POST', '/api/users', { User: { user_id: String(p.userId), user_group_id: { id: p.userGroupId ? (Number(p.userGroupId) || p.userGroupId) : 1 }, ...fields } });
+      await this.writeUser('POST', '/api/users', { user_id: String(p.userId), user_group_id: { id: p.userGroupId ? (Number(p.userGroupId) || p.userGroupId) : 1 }, ...fields });
     }
     const cardIds = [];
     if (enabled) for (const c of p.cards ?? []) cardIds.push({ id: await this.createCard({ type: c.type, id: c.id }, p.userId) });
-    await this.call('PUT', `/api/users/${encodeURIComponent(p.userId)}`, {
-      User: { ...fields, access_groups: enabled ? [{ id: Number(p.accessGroupId) || p.accessGroupId }] : [], cards: cardIds },
+    await this.writeUser('PUT', `/api/users/${encodeURIComponent(p.userId)}`, {
+      ...fields, access_groups: enabled ? [{ id: Number(p.accessGroupId) || p.accessGroupId }] : [], cards: cardIds,
     });
     // Codes this user just lost (scanned out, rotated, expired) leave BioStar's card list too.
     const cardsDeleted = existing ? await this.deleteReleasedCards(existing.cards, cardIds.map((c) => c.id)) : 0;
@@ -822,14 +862,31 @@ async function runJob(job) {
   }
 }
 
+async function runAndReport(job) {
+  let outcome;
+  try { outcome = await runJob(job); } catch (e) { outcome = { ok: false, error: e.message, result: e.body ? { biostar: e.body } : undefined }; }
+  log(outcome.ok ? 'info' : 'warn', `job ${job.kind} ${outcome.ok ? 'done' : 'failed'}`, { id: job.id, error: outcome.error });
+  await tcheck(`/jobs/${job.id}/result`, outcome).catch((e) => log('error', 'could not report job result', { id: job.id, error: e.message }));
+}
+
+/**
+ * 1.6.0: syncs for different people run side by side (JOB_CONCURRENCY, default 4): a 2,000-person
+ * conference loads about four times faster. Doors, fingerprints, tests and anything for the same
+ * BioStar user still run one at a time, in the order Tcheck gave them.
+ */
 async function pollJobs(waitMs = 0) {
   const { jobs } = await tcheck('/jobs/claim', { limit: 20, waitMs });
-  for (const job of jobs) {
-    let outcome;
-    try { outcome = await runJob(job); } catch (e) { outcome = { ok: false, error: e.message, result: e.body ? { biostar: e.body } : undefined }; }
-    log(outcome.ok ? 'info' : 'warn', `job ${job.kind} ${outcome.ok ? 'done' : 'failed'}`, { id: job.id, error: outcome.error });
-    await tcheck(`/jobs/${job.id}/result`, outcome).catch((e) => log('error', 'could not report job result', { id: job.id, error: e.message }));
+  const parallel = []; const serial = [];
+  const users = new Set();
+  for (const j of jobs) {
+    const u = j.payload?.userId != null ? String(j.payload.userId) : null;
+    if (j.kind === 'SYNC_IDENTITY' && u && !users.has(u)) { users.add(u); parallel.push(j); } else serial.push(j);
   }
+  for (const j of serial.filter((x) => x.kind === 'OPEN_DOOR')) await runAndReport(j);
+  let next = 0;
+  const worker = async () => { while (next < parallel.length) { const j = parallel[next]; next += 1; await runAndReport(j); } };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(CFG.jobConcurrency, parallel.length)) }, worker));
+  for (const j of serial.filter((x) => x.kind !== 'OPEN_DOOR')) await runAndReport(j);
 }
 
 // ─── Events ──────────────────────────────────────────────────────────────────────────────────────

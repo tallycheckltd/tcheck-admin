@@ -61,6 +61,10 @@ import { FollowUpsPage } from './pages/admin/FollowUpsPage';
 import { RequestFeedbackPage } from './pages/admin/RequestFeedbackPage';
 import { FeedbackRedirectPage } from './pages/public/FeedbackRedirectPage';
 import { VisitorPassPage } from './pages/public/VisitorPassPage';
+import { EventsPage } from './pages/visitors/events/EventsPage';
+import { NewEventPage } from './pages/visitors/events/NewEventPage';
+import { EventPage } from './pages/visitors/events/EventPage';
+import { DesignsPage } from './pages/visitors/events/DesignsPage';
 import { InviteVisitorPage } from './pages/visitors/InviteVisitorPage';
 import { OnSitePage as VisitorsOnSitePage } from './pages/visitors/OnSitePage';
 import { HistoryPage as VisitorsHistoryPage } from './pages/visitors/HistoryPage';
@@ -251,6 +255,11 @@ export default function App() {
               {/* Visitors (2026-11-13) — "Invite a visitor" for any staff member the school allows (visitor.routes.ts
                   checks the role and the school's whoCanInvite); the Visitors section for ICT Admin and School Admin. */}
               <Route path="/visitors/invite" element={<InviteVisitorPage />} />
+              {/* Events & badges (2026-11-29) — the server admits ICT, School Admin and the school's events team. */}
+              <Route path="/visitors/events" element={<EventsPage />} />
+              <Route path="/visitors/events/new" element={<NewEventPage />} />
+              <Route path="/visitors/events/designs" element={<DesignsPage />} />
+              <Route path="/visitors/events/:id" element={<EventPage />} />
               <Route element={<RequireRole roles={['SCHOOL_ADMIN', 'ICT_ADMIN']} />}>
                 <Route path="/visitors" element={<Navigate to="/visitors/on-site" replace />} />
                 <Route path="/visitors/on-site" element={<VisitorsOnSitePage />} />

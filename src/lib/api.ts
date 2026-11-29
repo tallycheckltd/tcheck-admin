@@ -119,7 +119,22 @@ async function requestText(path: string): Promise<string> {
   return res.text();
 }
 
+/** A file download (PDF, Word) with the same sign-in handling; keeps the server's file name. */
+async function requestBlob(path: string): Promise<{ blob: Blob; filename: string }> {
+  const grant = getSupportSession()?.grantId;
+  const send = (t: string | null) => fetch(`${BASE}${path}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(grant ? { 'X-Support-Grant': grant } : {}) }, cache: 'no-store' });
+  let res = await send(localStorage.getItem('accessToken'));
+  if (res.status === 401 && localStorage.getItem('refreshToken')) {
+    const tokens = await refreshAccessTokenSingleton();
+    if (tokens) res = await send(tokens.accessToken);
+  }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({ error: 'Download failed' }))).error || 'Download failed');
+  const filename = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'download';
+  return { blob: await res.blob(), filename };
+}
+
 export const api = {
+  getBlob: (path: string) => requestBlob(path),
   get: <T>(path: string) => request<T>(path),
   getText: (path: string) => requestText(path),
   // `headers` (optional) — e.g. an Idempotency-Key, so a retried submit replays instead of repeating.

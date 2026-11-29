@@ -42,7 +42,7 @@ export function GateAlertsPage() {
           <section key={a.id} className={`glass-card p-4 ${a.resolvedAt ? 'opacity-70' : ''}`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-2"><Badge color={a.resolvedAt ? 'gray' : a.kind === 'DOOR_FORCED' || a.kind === 'TWO_READERS' ? 'red' : 'yellow'}>{ALERT_KIND[a.kind] ?? a.kind}</Badge>{a.count > 1 && <span className="text-xs text-slate-500">{a.count} times</span>}</p>
+                <p className="flex flex-wrap items-center gap-2"><Badge color={a.resolvedAt ? 'gray' : a.kind === 'DOOR_FORCED' || a.kind === 'TWO_READERS' || a.kind === 'SHARED_BADGE' ? 'red' : 'yellow'}>{ALERT_KIND[a.kind] ?? a.kind}</Badge>{a.count > 1 && <span className="text-xs text-slate-500">{a.count} times</span>}</p>
                 <p className="mt-1 font-medium text-slate-950 dark:text-white">{a.title}</p>
                 <p className="mt-0.5 text-xs text-slate-500">
                   First {stamp(a.createdAt)} · last {ago(a.lastAt)}{a.reader ? ` · ${a.reader}` : ''}{a.tablet ? ` · ${a.tablet}` : ''}{a.emailedAt ? ' · ICT emailed' : ''}

@@ -3,7 +3,7 @@ import type { ElementType, ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Input } from '../ui/Input';
 import { Slider } from '../ui/Slider';
-import { UserCheck, MessageSquareOff, MessageSquare, ShieldCheck, Megaphone, ScanFace, Timer, CalendarDays, Layers, ChevronDown, ToggleRight, Server, Briefcase, Sparkles, IdCard, ArrowRightLeft, CalendarClock, DoorOpen, Mail } from 'lucide-react';
+import { Tags, UserCheck, MessageSquareOff, MessageSquare, ShieldCheck, Megaphone, ScanFace, Timer, CalendarDays, Layers, ChevronDown, ToggleRight, Server, Briefcase, Sparkles, IdCard, ArrowRightLeft, CalendarClock, DoorOpen, Mail } from 'lucide-react';
 import type { SchoolSettingsValue } from './tenantSettings';
 
 
@@ -241,6 +241,13 @@ export function SchoolSettingsFields({ value, onChange }: { value: SchoolSetting
             description="Staff invite visitors from the dashboard; each visitor gets an email with a QR code and a six-digit code. Guards check people in and out on the gate tablet (Guard accounts), and ICT and School Admins see who is on site, the history and every invite under Visitors."
             checked={value.features.visitors}
             onChange={(v) => onChange({ ...value, features: { ...value.features, visitors: v } })}
+          />
+          <ToggleRow
+            icon={Tags}
+            title="Events & Badges"
+            description="For conferences, workshops and training weeks (needs Visitors). The events team uploads the delegate list, prints name badges with a QR on the school's own template, emails passes and watches arrivals. ICT and School Admins can always use it; others are added in Visitor settings."
+            checked={value.features.visitorEvents}
+            onChange={(v) => onChange({ ...value, features: { ...value.features, visitorEvents: v } })}
           />
           <ToggleRow
             icon={Mail}

@@ -36,6 +36,12 @@ export function OnSitePage() {
     try { await api.post(`/visitors/visits/${id}/check-out`); await refetch({ silent: true }); } catch { /* shown by the app's error toast */ } finally { setBusy(null); }
   };
 
+  // A walk-in's pass: more time with one tap; their pass page updates by itself.
+  const passTime = async (id: string, to: 'PLUS_1H' | 'DAY') => {
+    setBusy(id);
+    try { await api.post(`/visitors/visits/${id}/pass-time`, { to }); await refetch({ silent: true }); } catch { /* shown by the app's error toast */ } finally { setBusy(null); }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader live title="On site now" intro="Everyone who came in and hasn't left yet, newest first." />
@@ -61,14 +67,14 @@ export function OnSitePage() {
         <RowList caption={`${shown.length} on site`}>
           {shown.map((v) => (
             <PersonRow key={v.id} name={v.name} highlight={v.overstay ? 'warn' : null}
-              status={<><Pill tone={v.invited ? 'green' : 'gray'}>{v.invited ? 'Invited' : 'Walk-in'}</Pill>{v.tagNumber && <Pill tone="blue">Tag {v.tagNumber}</Pill>}</>}
+              status={<><Pill tone={v.invited ? 'green' : 'gray'}>{v.invited ? 'Invited' : 'Walk-in'}</Pill>{v.tagNumber && <Pill tone="blue">Tag {v.tagNumber}</Pill>}{v.pass && <Pill tone={v.pass.over ? 'amber' : 'violet'}>{v.pass.over ? 'Pass time up: exit only' : `Pass until ${new Date(v.pass.until).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`}</Pill>}</>}
               meta={[v.phone, v.nationalId && `ID ${v.nationalId}`, v.company]}
               details={v.hostName ? <>Visiting <span className="font-medium text-slate-700 dark:text-slate-300">{v.hostName}</span>{v.purpose ? ` · ${v.purpose}` : ''}</> : v.purpose}
               aside={<>
                 <span className={`inline-flex items-center gap-1 font-semibold tabular-nums ${v.overstay ? 'text-amber-700 dark:text-amber-400' : 'text-slate-900 dark:text-white'}`}>{v.overstay ? <AlertTriangle size={14} /> : <Clock size={14} />}{duration(v.minutesOnSite)}</span>
                 <span className="block text-xs text-slate-500">in at {stamp(v.checkInAt)}{v.checkInGate ? ` · ${v.checkInGate}` : ''}</span>
               </>}
-              actions={<Button size="sm" variant="secondary" disabled={busy === v.id} onClick={() => checkOut(v.id)}>{busy === v.id ? 'Checking out…' : 'Check out'}</Button>}
+              actions={<>{v.pass && <><Button size="sm" variant="ghost" disabled={busy === v.id} title="One more hour on their pass" onClick={() => passTime(v.id, 'PLUS_1H')}>+1 hour</Button><Button size="sm" variant="ghost" disabled={busy === v.id} onClick={() => passTime(v.id, 'DAY')}>Rest of day</Button></>}<Button size="sm" variant="secondary" disabled={busy === v.id} onClick={() => checkOut(v.id)}>{busy === v.id ? 'Checking out…' : 'Check out'}</Button></>}
             />
           ))}
         </RowList>

@@ -65,7 +65,7 @@ export function InvitesPage() {
             <PersonRow key={r.id} name={r.guestName}
               status={<><Pill tone={STATUS_PILL[r.status][0]}>{STATUS_PILL[r.status][1]}</Pill>{r.status === 'PENDING' && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] tracking-widest text-slate-600 dark:bg-white/10 dark:text-slate-300">{r.code}</span>}</>}
               meta={[r.guestPhone, r.guestEmail, r.guestCompany]}
-              details={<>Invited by <span className="font-medium text-slate-700 dark:text-slate-300">{r.hostName ?? '—'}</span>{r.purpose ? ` · ${r.purpose}` : ''} · sent {stamp(r.createdAt)}</>}
+              details={<>Invited by <span className="font-medium text-slate-700 dark:text-slate-300">{r.hostName ?? '—'}</span>{r.purpose ? ` · ${r.purpose}` : ''} · sent {stamp(r.createdAt)}{r.deviceBoundAt ? ` · pass opened on ${r.deviceKind ? `a ${r.deviceKind}` : 'a device'} ${stamp(r.deviceBoundAt)}` : ''}</>}
               aside={<><span className="font-medium text-slate-900 dark:text-white">{windowLabel(r.validFrom, r.validUntil)}</span>{r.checkInAt && <span className="block text-xs text-slate-500">arrived {stamp(r.checkInAt)}</span>}</>}
               actions={<>
                 {r.visitorId && <Button size="sm" variant="ghost" onClick={() => again(r)}><History size={14} />Invite again</Button>}

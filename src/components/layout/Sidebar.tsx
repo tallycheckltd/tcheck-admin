@@ -658,6 +658,10 @@ export function Sidebar({
   const addFacilitiesBadge = (links: NavItem[]) =>
     links.map((l) => (l.to === '/admin/facilities' || l.to === '/cem/facilities') ? { ...l, badge: openFacilityTicketsCount, tone: 'warn' as const } : l);
 
+  const eventsOn = !!user?.school?.features?.visitors && !!user?.school?.features?.visitorEvents && !['SCHOOL_ADMIN', 'ICT_ADMIN', 'SUPER_ADMIN', 'STUDENT'].includes(user?.role ?? '');
+  const eventsAccess = useApi<{ allowed: boolean }>(eventsOn ? '/visitor-events/access' : null);
+  const onEventsTeam = !!eventsAccess.data?.allowed;
+
   const addPendingBadge = (links: NavItem[]) =>
     links.map((l) => l.to === '/admin/users' ? { ...l, badge: pendingApprovals } : l);
 
@@ -679,6 +683,8 @@ export function Sidebar({
     if (!user?.school?.features?.classChanges) hiddenNavLabels.add('Class changes');
     // Visitors (2026-11-13) — the whole group and the staff invite page exist only where the school has visitors on.
     if (!user?.school?.features?.visitors) { hiddenNavLabels.add('Visitors'); hiddenNavLabels.add('Invite a visitor'); hiddenNavLabels.add('Visitor settings'); hiddenNavLabels.add('Visitor integrations'); }
+    // Events & badges (2026-11-29) — ICT and School Admin always; anyone else only on the school's events team.
+    if (!user?.school?.features?.visitors || !user?.school?.features?.visitorEvents || !(user?.role === 'SCHOOL_ADMIN' || user?.role === 'ICT_ADMIN' || onEventsTeam)) hiddenNavLabels.add('Events & badges');
     hiddenNavLabels.add(attendanceMode === 'STAGE_BASED' ? 'Terms' : 'Training pipelines'); // P13: renamed from "Programs"
     // Executive Ed Phase 9 — NPS Analytics only means anything for a school actually running the
     // NPS engine (Phase 6's sweep is itself execEdSuite-gated), so it's hidden everywhere else.
@@ -701,7 +707,7 @@ export function Sidebar({
   const filterBySchoolConfig = (links: NavItem[]): NavItem[] =>
     links
       .filter((l) => !hiddenNavLabels.has(l.label) && !roleHidden.has(l.to))
-      .map((l) => (l.children ? { ...l, children: l.children.filter((c) => !roleHidden.has(c.to)).map(say) } : l))
+      .map((l) => (l.children ? { ...l, children: l.children.filter((c) => !roleHidden.has(c.to) && !hiddenNavLabels.has(c.label)).map(say) } : l))
       .map(say);
 
   // Links gated by a permission (NAV_REQUIRED_PERMISSION) show only when the viewer holds it.

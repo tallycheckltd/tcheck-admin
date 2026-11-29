@@ -29,7 +29,7 @@ interface Status {
   connectorUpdateRequired?: boolean;
   minConnectorVersion?: string;
   integration: null | {
-    enabled: boolean; visitorAccessGroupId: string | null; delegateAccessGroupId: string | null; staffAccessGroupId?: string | null; userGroupId: string | null;
+    enabled: boolean; visitorAccessGroupId: string | null; visitorExitGroupId?: string | null; delegateAccessGroupId: string | null; staffAccessGroupId?: string | null; userGroupId: string | null;
     graceSeconds?: number; biometricsEnabled?: boolean; biometricRetentionDays?: number; openDoorOnCodeCheckIn?: boolean;
     qrCardType: 6 | 7; syncWalkInTags: boolean; lastSeenAt: string | null; agentVersion: string | null; biostarVersion: string | null; agentTokenCreatedAt: string | null;
     inventory: null | { accessGroups?: Named[]; userGroups?: Named[] };
@@ -45,7 +45,7 @@ interface Setup {
   next: string | null;
   connector: { online: boolean; lastSeenAt: string | null; version: string | null; minVersion: string; biostarVersion: string | null; biostarSupportsQr: boolean };
   found: { lanes: number; readers: number; qrReaders: number; fingerReaders: number; inReaders: number; outReaders: number; offlineReaders: number; accessGroups: number };
-  suggestions: { visitorAccessGroupId: string | null; delegateAccessGroupId: string | null; staffAccessGroupId: string | null };
+  suggestions: { visitorAccessGroupId: string | null; delegateAccessGroupId: string | null; staffAccessGroupId: string | null; visitorExitGroupId?: string | null };
   server?: { version: string | null; platform: string | null; checkedAt: string | null; timeShiftMinutes: number; timeCheck: string | null; qrReadersOff: string[]; warnings: { level: 'error' | 'warn' | 'info'; code: string; text: string }[] };
 }
 interface Lanes { doors: { id: string; name: string; readers: { id: string; name: string; direction: string; readsQr: boolean; readsFinger: boolean; online: boolean }[] }[] }
@@ -56,7 +56,7 @@ const OUTCOME: Record<string, ['green' | 'blue' | 'red' | 'purple' | 'gray', str
   CHECKED_IN: ['green', 'Visitor in'], CHECKED_OUT: ['blue', 'Visitor out'], PERSON_IN: ['purple', 'In'], PERSON_OUT: ['purple', 'Out'],
   LANE_TEST: ['blue', 'Lane test'], NO_MATCH: ['gray', 'Not a Tcheck pass'], IGNORED: ['gray', 'Recorded'],
 };
-const GROUP_FIELDS = [['visitorAccessGroupId', 'Visitors', true], ['delegateAccessGroupId', 'Delegates and students', false], ['staffAccessGroupId', 'Staff', false]] as const;
+const GROUP_FIELDS = [['visitorAccessGroupId', 'Visitors', true], ['delegateAccessGroupId', 'Delegates and students', false], ['staffAccessGroupId', 'Staff', false], ['visitorExitGroupId', 'Visitors past their time (exit lanes only)', false]] as const;
 
 function CopyBox({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
@@ -227,7 +227,7 @@ export function BarrierPage({ embedded = false }: { embedded?: boolean } = {}) {
                 ))}
               </div>
             )}
-            <Button size="sm" disabled={busy === 'groups' || !form.visitorAccessGroupId} onClick={() => void run('groups', () => api.put('/visitors/biostar/settings', { visitorAccessGroupId: form.visitorAccessGroupId || null, delegateAccessGroupId: form.delegateAccessGroupId || null, staffAccessGroupId: form.staffAccessGroupId || null }))}>
+            <Button size="sm" disabled={busy === 'groups' || !form.visitorAccessGroupId} onClick={() => void run('groups', () => api.put('/visitors/biostar/settings', { visitorAccessGroupId: form.visitorAccessGroupId || null, delegateAccessGroupId: form.delegateAccessGroupId || null, staffAccessGroupId: form.staffAccessGroupId || null, visitorExitGroupId: form.visitorExitGroupId || null }))}>
               {busy === 'groups' ? 'Saving…' : 'Save'}
             </Button>
           </StepCard>

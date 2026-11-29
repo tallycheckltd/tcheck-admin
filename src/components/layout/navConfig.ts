@@ -28,6 +28,8 @@ export const visitorsGroup: NavLinkDef = {
   children: [
     // Every admin invites visitors too, from the same page as everyone else (with My invitations).
     { to: '/visitors/invite', icon: 'MailCheck', label: 'Invite a visitor' },
+    // Conferences and workshops with printed badges (hidden unless School.features.visitorEvents).
+    { to: '/visitors/events', icon: 'Tags', label: 'Events & badges' },
     { to: '/visitors/on-site', icon: 'Radio', label: 'On site now' },
     { to: '/visitors/history', icon: 'ClipboardList', label: 'History' },
     { to: '/visitors/invites', icon: 'MailCheck', label: 'Invites' },
@@ -44,6 +46,8 @@ export const visitorsGroup: NavLinkDef = {
 export const visitorSettingsLink: NavLinkDef = { to: '/visitors/settings', icon: 'Settings', label: 'Visitor settings' };
 export const visitorIntegrationsLink: NavLinkDef = { to: '/visitors/barrier', icon: 'Plug', label: 'Visitor integrations' };
 export const inviteVisitorLink: NavLinkDef = { to: '/visitors/invite', icon: 'MailCheck', label: 'Invite a visitor' };
+/* Shown only to people on the school's events team (Sidebar.tsx asks GET /visitor-events/access). */
+export const eventsLink: NavLinkDef = { to: '/visitors/events', icon: 'Tags', label: 'Events & badges' };
 
 /* ---- SUPER_ADMIN (P10, A7.1/A7.2) — the watchtower. Its own area (/platform); tenant pages are
    not reachable (the API refuses them — middleware/platformGate.ts). ---- */
@@ -165,6 +169,7 @@ export const lecturerLinks: NavLinkDef[] = [
   { to: '/messages', icon: 'MessageSquare', label: 'Messages' },
   { to: '/announcements', icon: 'Megaphone', label: 'Announcements' },
   inviteVisitorLink,
+  eventsLink,
 ];
 
 export const cxmLinks: NavLinkDef[] = [
@@ -182,6 +187,7 @@ export const cxmLinks: NavLinkDef[] = [
   // UAT F17 — the one Announcements page (send to own courses / programmes).
   { to: '/announcements', icon: 'Megaphone', label: 'Announcements' },
   inviteVisitorLink,
+  eventsLink,
 ];
 
 /* ---- CEM_MANAGER (P9, A8.6) — the team board first; the facilities queue is the team's tickets. ---- */
@@ -194,6 +200,7 @@ export const cemManagerLinks: NavLinkDef[] = [
   // UAT F24 — read-only oversight of the manager's own CEMs' direct chats.
   { to: '/admin/messages', icon: 'Eye', label: 'Message Oversight' },
   inviteVisitorLink,
+  eventsLink,
 ];
 
 export const hierarchyOverview: NavLinkDef[] = [
@@ -259,6 +266,7 @@ export const execGeneral: NavLinkDef[] = [
   { to: '/reports', icon: 'FileText', label: 'Reports' },
   { to: '/announcements', icon: 'Megaphone', label: 'Announcements' },
   inviteVisitorLink,
+  eventsLink,
 ];
 
 // UAT (09-29): no Settings — school-wide rules are the School Admin's alone. Device Verification is
@@ -270,6 +278,7 @@ export const hierarchyGeneral: NavLinkDef[] = [
   // UAT F17 — Dean / HOD / Deputy HOD announce to their own department.
   { to: '/announcements', icon: 'Megaphone', label: 'Announcements' },
   inviteVisitorLink,
+  eventsLink,
 ];
 
 export const registrarAdmin: NavLinkDef[] = [
@@ -284,6 +293,7 @@ export const registrarGeneral: NavLinkDef[] = [
   { to: '/reports', icon: 'FileText', label: 'Reports' },
   { to: '/messages', icon: 'MessageSquare', label: 'Messages' },
   inviteVisitorLink,
+  eventsLink,
 ];
 
 export const ictAdminLinks: NavLinkDef[] = [
@@ -307,6 +317,7 @@ export const staffLinks: NavLinkDef[] = [
   { to: '/messages', icon: 'MessageSquare', label: 'Messages' },
   { to: '/announcements', icon: 'Megaphone', label: 'Announcements' },
   inviteVisitorLink,
+  eventsLink,
 ];
 
 /* ---- INVIGILATOR (P2) — a scan-only account; the lecturer nav it used to share led to pages its
@@ -316,6 +327,7 @@ export const invigilatorLinks: NavLinkDef[] = [
   { to: '/messages', icon: 'MessageSquare', label: 'Messages' },
   { to: '/announcements', icon: 'Megaphone', label: 'Announcements' },
   inviteVisitorLink,
+  eventsLink,
 ];
 
 /**
@@ -375,6 +387,7 @@ export const NAV_PAGE_API: Record<string, string> = {
   '/visitors/analytics': 'GET /visitors/analytics',
   '/visitors/profiles': 'GET /visitors/profiles',
   '/visitors/invite': 'GET /visitors/invites/mine',
+  '/visitors/events': 'GET /visitor-events',
   '/visitors/settings': 'GET /visitors/settings',
   '/visitors/tablets': 'GET /visitors/terminals',
   '/visitors/gate': 'GET /visitors/biostar/overview',
