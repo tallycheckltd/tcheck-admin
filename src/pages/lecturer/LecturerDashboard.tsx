@@ -4,6 +4,8 @@ import { useApi } from '../../hooks/useApi';
 import { useTodayIsoDateUtc } from '../../hooks/useTodayIsoDate';
 import { useAuth } from '../../context/AuthContext';
 import type { Course, ClassSession, ClassAttendanceStat } from '../../types';
+import { schoolHasLearningChecks } from '../../lib/learningChecks';
+import { ReviewLine } from '../../components/learning/ReviewLine';
 
 const DASHBOARD_REFRESH_MS = 30_000;
 
@@ -45,6 +47,9 @@ export function LecturerDashboard() {
         <h1 className="text-2xl font-bold text-slate-950 dark:text-white">Dashboard</h1>
         <p className="text-slate-600 dark:text-slate-400 mt-1">Welcome back, {user?.firstName}</p>
       </div>
+
+      {/* Learning checks — one slim line when questions are waiting for review. */}
+      {schoolHasLearningChecks(user?.school) && <ReviewLine />}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {statCards.map((card) => (

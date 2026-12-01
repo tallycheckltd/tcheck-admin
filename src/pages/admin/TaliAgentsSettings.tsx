@@ -4,6 +4,8 @@ import { Bot, Download, History } from 'lucide-react';
 import { useApi } from '../../hooks/useApi';
 import { api } from '../../lib/api';
 import { GlassCard } from '../../components/ui/GlassCard';
+import { useAuth } from '../../context/AuthContext';
+import { schoolHasLearningChecks } from '../../lib/learningChecks';
 import { Button } from '../../components/ui/Button';
 
 /**
@@ -18,7 +20,13 @@ type AgentKey = 'composer' | 'followUp' | 'classChanges' | 'corrections' | 'repo
 interface Limits { maxRecipientsNoConfirm: number; dailySendCap: number; quietHours: { from: string; to: string } | null }
 interface FollowUpRules {
   lowRatePercent: number; minHeld: number; seriousRatePercent: number; dropPoints: number; silenceDays: number; examRisk: boolean;
-  nudgeFirst: boolean; casesPerOwnerPerWeek: number; paused: boolean; recoveredPercent: number; recoveryMinClasses: number; assignTo: 'cem' | 'hod' | 'queue'; remindAfterDays: number; escalateAfterDays: number; outcomeAfterDays: number;
+  nudgeFirst: boolean; casesPerOwnerPerWeek: number; paused: boolean; recoveredPercent: number; recoveryMinClasses: number; assignTo: 'cem' | 'hod' | 'queue' | 'person'; remindAfterDays: number; escalateAfterDays: number; outcomeAfterDays: number;
+  /** Learning checks: with assignTo 'person', the named staff member who gets new cases (schools without CEMs). */
+  ownerUserId?: string | null;
+  /** Learning checks: tell the unit's lecturer(s) when a case opens with a unit; they can read it and add a note. */
+  loopInLecturer?: boolean;
+  /** Learning checks: when a case opens, tell the student someone will reach out (no reasons, never "case"). */
+  tellStudent?: boolean;
 }
 interface AgentSettings { agents: Record<AgentKey, boolean>; limits: Limits; followUp: FollowUpRules }
 
@@ -44,7 +52,10 @@ function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: 
 }
 
 export function AgentSettingsCard() {
+  const { user } = useAuth();
+  const learning = schoolHasLearningChecks(user?.school);
   const { data, refetch } = useApi<AgentSettings>('/agent/settings');
+  const { data: ownerList } = useApi<{ owners: { id: string; name: string }[] }>(learning && data?.agents.followUp ? '/follow-ups/owners' : null);
   const [limits, setLimits] = useState<Limits | null>(null);
   const [rules, setRules] = useState<FollowUpRules | null>(null);
   const [busy, setBusy] = useState(false);
@@ -139,8 +150,18 @@ export function AgentSettingsCard() {
                 <option value="queue">Nobody yet (the Unassigned list)</option>
                 <option value="cem">The student's CEM</option>
                 <option value="hod">The unit's Head of Department</option>
+                {learning && <option value="person">One named person</option>}
               </select>
             </label>
+            {learning && rules.assignTo === 'person' && (
+              <label className="text-xs space-y-1">
+                <span className={muted}>The person who gets new cases</span>
+                <select aria-label="Person who gets new cases" className={clsx(inputCls, 'w-full')} value={rules.ownerUserId ?? ''} onChange={(e) => setRules({ ...rules, ownerUserId: e.target.value || null })}>
+                  <option value="">Choose a staff member…</option>
+                  {(ownerList?.owners ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </label>
+            )}
             <label className="text-xs space-y-1">
               <span className={muted}>Remind the adviser if nobody reached out after (days)</span>
               <input type="number" min={1} max={30} className={clsx(inputCls, 'w-full')} value={rules.remindAfterDays} onChange={(e) => setRules({ ...rules, remindAfterDays: Number(e.target.value) })} />
@@ -169,8 +190,20 @@ export function AgentSettingsCard() {
               <input type="checkbox" checked={rules.examRisk} onChange={(e) => setRules({ ...rules, examRisk: e.target.checked })} />
               <span className={muted}>Flag students below your exam-eligibility attendance (Attendance Thresholds above)</span>
             </label>
+            {learning && (
+              <>
+                <label className="text-xs flex items-start gap-2 sm:col-span-2">
+                  <input type="checkbox" className="mt-0.5" checked={rules.loopInLecturer ?? true} onChange={(e) => setRules({ ...rules, loopInLecturer: e.target.checked })} />
+                  <span className={muted}>Keep the lecturer in the loop: when a case is about a unit, its lecturer is told, can read the case and add a note. The owner stays the same.</span>
+                </label>
+                <label className="text-xs flex items-start gap-2 sm:col-span-2">
+                  <input type="checkbox" className="mt-0.5" checked={rules.tellStudent ?? false} onChange={(e) => setRules({ ...rules, tellStudent: e.target.checked })} />
+                  <span className={muted}>Tell the student when a case opens: "Someone from your school will reach out to support you. Your lecturer knows." No reasons are shared.</span>
+                </label>
+              </>
+            )}
           </div>
-          <div className="mt-3"><Button size="sm" disabled={busy} onClick={() => void save({ followUp: rules })}>Save follow-up rules</Button></div>
+          <div className="mt-3"><Button size="sm" disabled={busy || (rules.assignTo === 'person' && !rules.ownerUserId)} onClick={() => void save({ followUp: rules })}>Save follow-up rules</Button></div>
         </>
       )}
     </GlassCard>

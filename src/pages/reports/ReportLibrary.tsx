@@ -3,7 +3,7 @@ import type { ElementType, ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { motion } from 'framer-motion';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Bookmark, CalendarCheck, CalendarClock, ChevronRight, Download, FileText, GraduationCap, LifeBuoy, Loader2, Mail, Megaphone,
+  ArrowDown, ArrowLeft, ArrowUp, Bookmark, CalendarCheck, CalendarClock, ChevronRight, Download, FileText, GraduationCap, LifeBuoy, Lightbulb, Loader2, Mail, Megaphone,
   Play, Presentation, Search, Send, SlidersHorizontal, Sparkles, Trash2, Users, Wrench,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -15,6 +15,8 @@ import { downloadCsv } from '../../lib/csv';
 import { addTcheckHeader, afterTableY } from '../../lib/adminPdfExport';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
+import { useAuth } from '../../context/AuthContext';
+import { LEARNING_FOOTER, schoolHasLearningChecks } from '../../lib/learningChecks';
 import { DigestPanel, type DigestState } from './DigestPanel';
 
 /**
@@ -40,7 +42,10 @@ const CATEGORY_ICON: Record<string, { icon: ElementType; cls: string }> = {
   engagement: { icon: Megaphone, cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-300' },
   operations: { icon: Wrench, cls: 'bg-slate-500/10 text-slate-600 dark:text-slate-300' },
   followups: { icon: LifeBuoy, cls: 'bg-rose-500/10 text-rose-600 dark:text-rose-300' },
+  learning: { icon: Lightbulb, cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-300' },
 };
+/** Learning checks reports: what students understood, never about the teacher (no lecturer split, always the footer). */
+const isLearning = (key: string) => key.startsWith('learning.');
 const iconOf = (category: string) => CATEGORY_ICON[category] ?? CATEGORY_ICON.attendance!;
 const BY_OPTIONS = [['unit', 'Unit'], ['cohort', 'Cohort'], ['department', 'Department'], ['programme', 'Programme'], ['level', 'Level'], ['lecturer', 'Lecturer'], ['room', 'Room'], ['weekday', 'Day of the week'], ['hour', 'Start time'], ['week', 'Week'], ['gender', 'Gender']] as const;
 const NUMBER_PARAMS: Record<string, { label: string; placeholder: string }> = {
@@ -80,7 +85,11 @@ function fromUrl(reports: Entry[]): { entry: Entry; params: Params } | null {
 }
 
 export function ReportLibrary({ classic, classicLabel, classicOpen }: { classic?: ReactNode; classicLabel?: string; classicOpen?: boolean }) {
-  const { data: cat, error } = useApi<Catalogue>('/reports/library');
+  const { user } = useAuth();
+  const learningOn = schoolHasLearningChecks(user?.school);
+  const { data: raw, error } = useApi<Catalogue>('/reports/library');
+  // The server leaves learning reports out where the switch is off; the dashboard never shows them either way.
+  const cat = useMemo(() => (raw && !learningOn ? { ...raw, reports: raw.reports.filter((r) => r.category !== 'learning'), categories: raw.categories.filter((c) => c.key !== 'learning'), featured: raw.featured.filter((k) => !isLearning(k)) } : raw), [raw, learningOn]);
   const { data: digest } = useApi<DigestState>('/reports/digest');
   const [view, setView] = useState<View>({ kind: 'home' });
   const [busy, setBusy] = useState(false);
@@ -132,7 +141,7 @@ export function ReportLibrary({ classic, classicLabel, classicOpen }: { classic?
         {busy && <ResultSkeleton />}
         {result && !busy && (
           <ReportView result={result} entryKey={entry.key} params={params}
-            drill={byKey('student_roster') && entry.key !== 'student_roster' ? (unit) => void run(byKey('student_roster')!, { unit, ...(params.period ? { period: params.period } : {}), ...(params.from ? { from: params.from, to: params.to ?? '' } : {}) }) : undefined} />
+            drill={byKey('student_roster') && entry.key !== 'student_roster' && !isLearning(entry.key) ? (unit) => void run(byKey('student_roster')!, { unit, ...(params.period ? { period: params.period } : {}), ...(params.from ? { from: params.from, to: params.to ?? '' } : {}) }) : undefined} />
         )}
       </div>
     );
@@ -150,7 +159,7 @@ export function ReportLibrary({ classic, classicLabel, classicOpen }: { classic?
           <Button size="sm" variant="secondary" onClick={() => { setView({ kind: 'saved' }); top(); }}><Bookmark size={14} className="mr-1.5" />Saved &amp; scheduled</Button>
         </div>
       </div>
-      <KeyNumbers reports={cat.reports} onOpen={(k, p) => { const e = byKey(k); if (e) void run(e, p); }} />
+      <KeyNumbers reports={cat.reports} learningOn={learningOn} onOpen={(k, p) => { const e = byKey(k); if (e) void run(e, p); }} />
       </div>
       {cat.canAsk && <AskBox reports={cat.reports} asks={cat.asks} onReport={(e, p, r, words) => { setView({ kind: 'report', entry: e, params: p, result: r, asked: words }); setMsg(''); top(); }} onOpen={(e) => open(e)} />}
       {featured.length > 0 && (
@@ -191,17 +200,17 @@ function Spark({ points }: { points: number[] }) {
   return <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="overflow-visible"><polyline points={xy} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /></svg>;
 }
 
-function KeyNumbers({ reports, onOpen }: { reports: Entry[]; onOpen: (key: string, params: Params) => void }) {
+function KeyNumbers({ reports, learningOn, onOpen }: { reports: Entry[]; learningOn: boolean; onOpen: (key: string, params: Params) => void }) {
   const { data, loading } = useApi<{ tiles: Tile[] }>('/reports/library/home');
   if (loading && !data) return <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">{[0, 1, 2, 3, 4].map((i) => <div key={i} className={clsx(card, 'h-28 animate-pulse')} />)}</div>;
-  const tiles = (data?.tiles ?? []).filter((t) => reports.some((r) => r.key === t.drill.key));
+  const tiles = (data?.tiles ?? []).filter((t) => reports.some((r) => r.key === t.drill.key) && (learningOn || !isLearning(t.drill.key)));
   if (!tiles.length) return null;
   return (
     <section aria-label="Key numbers" className={clsx('grid grid-cols-2 gap-3', tiles.length >= 5 ? 'lg:grid-cols-5' : tiles.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
       {tiles.map((t, i) => (
         <motion.button key={t.key} type="button" onClick={() => onOpen(t.drill.key, t.drill.params)} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
           className={clsx(card, 'p-4 text-left cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-lg group', i === 0 && tiles.length >= 5 && 'col-span-2 lg:col-span-1')}>
-          <p className={clsx('text-xs font-medium', muted)}>{t.label}</p>
+          <p className={clsx('text-xs font-medium flex items-center gap-1', muted)}>{isLearning(t.drill.key) && <Lightbulb size={12} className="text-amber-500 shrink-0" aria-label="Learning evidence" />}{t.label}</p>
           <div className="flex items-end justify-between gap-2 mt-1">
             <p className={clsx('text-3xl font-bold tabular-nums tracking-tight', strong)}>{t.value}</p>
             {t.spark && <span className="text-blue-500 mb-1"><Spark points={t.spark} /></span>}
@@ -301,7 +310,7 @@ function ReportForm({ entry, names, params: initial, busy, onRun, startOpen }: {
         {entry.params.includes('by') && (
           <label className="text-xs space-y-1"><span className={muted}>Split by</span>
             <select className={input} value={String(params.by ?? '')} onChange={(e) => set('by', e.target.value)} required>
-              <option value="">Choose…</option>{BY_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              <option value="">Choose…</option>{BY_OPTIONS.filter(([v]) => !(isLearning(entry.key) && v === 'lecturer')).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </label>
         )}
@@ -580,12 +589,17 @@ function ReportView({ result: r, entryKey, params, drill }: { result: Result; en
   const unitKey = r.columns.some((c) => c.key === 'unit') ? 'unit' : params.by === 'unit' ? 'group' : null;
   const canDrill = !!drill && !!unitKey && !['exam_eligibility', 'check_in_log', 'session_register', 'low_turnout_sessions', 'materials_engagement'].includes(entryKey);
 
-  const csv = () => downloadCsv(`${fileBase(r)}.csv`, r.columns.map((c) => c.label), r.rows.map((x) => r.columns.map((c) => safe(x[c.key] ?? null))));
+  const learning = isLearning(entryKey);
+  // Learning reports: never a lecturer column, and the footer on screen, in the CSV and in the PDF.
+  const columns = learning ? r.columns.filter((c) => !/lecturer/i.test(c.key) && !/lecturer/i.test(c.label)) : r.columns;
+  const notes = learning ? r.notes.filter((n) => n !== LEARNING_FOOTER) : r.notes;
+  const csv = () => downloadCsv(`${fileBase(r)}.csv`, columns.map((c) => c.label), [...r.rows.map((x) => columns.map((c) => safe(x[c.key] ?? null))), ...(learning ? [[], [LEARNING_FOOTER]] : [])]);
   const pdf = async () => {
     const doc = new jsPDF({ orientation: r.columns.length > 6 ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
     let y = await addTcheckHeader(doc, r.title, r.subtitle);
     if (r.summary.length) { doc.setFontSize(10); doc.text(r.summary.map((s) => `${s.label}: ${s.value}`).join('   ·   '), 40, y); y += 16; }
-    autoTable(doc, { startY: y, head: [r.columns.map((c) => c.label)], body: r.rows.map((x) => r.columns.map((c) => show(x[c.key] ?? null, c.kind))), styles: { fontSize: 8, cellPadding: 4 }, headStyles: { fillColor: [37, 99, 235], textColor: 255 }, alternateRowStyles: { fillColor: [248, 250, 252] }, margin: { left: 40, right: 40 } });
+    autoTable(doc, { startY: y, head: [columns.map((c) => c.label)], body: r.rows.map((x) => columns.map((c) => show(x[c.key] ?? null, c.kind))), styles: { fontSize: 8, cellPadding: 4 }, headStyles: { fillColor: [37, 99, 235], textColor: 255 }, alternateRowStyles: { fillColor: [248, 250, 252] }, margin: { left: 40, right: 40 } });
+    if (learning) { doc.setFontSize(9); doc.setTextColor(100); doc.text(LEARNING_FOOTER, 40, afterTableY(doc, y + 40) + 18); }
     doc.save(`${fileBase(r)}.pdf`);
   };
   const email = async () => {
@@ -644,7 +658,7 @@ function ReportView({ result: r, entryKey, params, drill }: { result: Result; en
         <div className="overflow-x-auto rounded-xl border border-[var(--app-border-soft)] dark:border-white/10">
           <table className="w-full text-sm">
             <thead className="bg-black/[0.03] dark:bg-white/5">
-              <tr>{r.columns.map((c) => (
+              <tr>{columns.map((c) => (
                 <th key={c.key} className={clsx('px-3 py-2.5 font-medium text-xs whitespace-nowrap', muted, c.kind === 'number' || c.kind === 'percent' ? 'text-right' : 'text-left')}>
                   <button type="button" className="inline-flex items-center gap-1 cursor-pointer hover:text-[var(--app-text)]" onClick={() => { setPage(0); setSort(sort?.key === c.key ? { key: c.key, dir: sort.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.kind === 'number' || c.kind === 'percent' ? -1 : 1 }); }}>
                     {c.label}{sort?.key === c.key && (sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
@@ -655,7 +669,7 @@ function ReportView({ result: r, entryKey, params, drill }: { result: Result; en
             <tbody className="divide-y divide-[var(--app-border-soft)] dark:divide-white/5">
               {rows.slice(page * PAGE, page * PAGE + PAGE).map((x, i) => (
                 <tr key={i} className={clsx('hover:bg-black/[0.02] dark:hover:bg-white/[0.03] group', canDrill && 'cursor-pointer')} onClick={canDrill ? () => drill!(String(x[unitKey!] ?? '')) : undefined}>
-                  {r.columns.map((c) => <td key={c.key} className={clsx('px-3 py-2', strong, c.kind === 'number' || c.kind === 'percent' ? 'text-right tabular-nums whitespace-nowrap' : '', c.kind === 'percent' && typeof x[c.key] === 'number' && (x[c.key] as number) < 60 && 'text-red-600 dark:text-red-400 font-medium')}>{show(x[c.key] ?? null, c.kind)}</td>)}
+                  {columns.map((c) => <td key={c.key} className={clsx('px-3 py-2', strong, c.kind === 'number' || c.kind === 'percent' ? 'text-right tabular-nums whitespace-nowrap' : '', !learning && c.kind === 'percent' && typeof x[c.key] === 'number' && (x[c.key] as number) < 60 && 'text-red-600 dark:text-red-400 font-medium')}>{show(x[c.key] ?? null, c.kind)}</td>)}
                   {canDrill && <td className="px-3 py-2 text-right text-xs text-blue-600 dark:text-blue-300 whitespace-nowrap opacity-0 group-hover:opacity-100">Students →</td>}
                 </tr>
               ))}
@@ -669,7 +683,8 @@ function ReportView({ result: r, entryKey, params, drill }: { result: Result; en
           <div className="flex gap-2"><Button size="sm" variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><Button size="sm" variant="secondary" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</Button></div>
         </div>
       )}
-      {r.notes.length > 0 && <ul className={clsx('text-xs space-y-0.5', muted)}>{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      {notes.length > 0 && <ul className={clsx('text-xs space-y-0.5', muted)}>{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      {learning && <p role="note" className="text-xs font-medium rounded-xl px-3 py-2 bg-amber-500/10 text-amber-900 dark:text-amber-200 flex items-center gap-1.5"><Lightbulb size={13} className="shrink-0" />{LEARNING_FOOTER}</p>}
       {saving && <SaveDialog entryKey={entryKey} title={r.title} params={params} onClose={() => setSaving(false)} />}
     </motion.section>
   );

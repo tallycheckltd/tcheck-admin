@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { CheckoutReview, ShadowLine, CLASS_FLAG_LABEL } from '../../components/attendance/CheckoutReview';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useApi, useMutation } from '../../hooks/useApi';
@@ -18,6 +18,10 @@ import { formatCheckInType } from '../../utils/checkInTypeLabel';
 import { seesUnfilteredBySchoolOrUnit } from '../../lib/rbac';
 import { useCan } from '../../hooks/useCan';
 import { CorrectionModal } from '../../components/classes/CorrectionModal';
+import { schoolHasLearningChecks } from '../../lib/learningChecks';
+
+// Learning checks (lecturer): its own chunk, loaded only where the school has the feature.
+const LearningCheckSection = lazy(() => import('../../components/learning/LearningCheckSection'));
 
 export function ClassAttendancePage() {
   const { classId, courseId } = useParams<{ classId: string; courseId: string }>();
@@ -427,6 +431,11 @@ function ClassDetailView({ classId }: { classId: string }) {
 
       {/* P14 (D-12A.6) — check-out completeness for this session (SHADOW/ENFORCED institutions only). */}
       <CheckoutReview classId={classId} />
+
+      {/* Learning checks — the class's lecturer: slides, review, summary, note. Hidden unless the school has it on. */}
+      {user?.role === 'LECTURER' && schoolHasLearningChecks(user.school) && (
+        <Suspense fallback={null}><LearningCheckSection classId={classId} courseId={data.classInfo.courseId} /></Suspense>
+      )}
 
       {/* Checked-in Students */}
       <div className="glass-card overflow-hidden">

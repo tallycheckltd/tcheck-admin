@@ -3,8 +3,10 @@ import type { ElementType, ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Input } from '../ui/Input';
 import { Slider } from '../ui/Slider';
-import { Tags, UserCheck, MessageSquareOff, MessageSquare, ShieldCheck, Megaphone, ScanFace, Timer, CalendarDays, Layers, ChevronDown, ToggleRight, Server, Briefcase, Sparkles, IdCard, ArrowRightLeft, CalendarClock, DoorOpen, Mail } from 'lucide-react';
-import type { SchoolSettingsValue } from './tenantSettings';
+import { Tags, UserCheck, MessageSquareOff, MessageSquare, ShieldCheck, Megaphone, ScanFace, Timer, CalendarDays, Layers, ChevronDown, ToggleRight, Server, Briefcase, Sparkles, IdCard, ArrowRightLeft, CalendarClock, DoorOpen, Lightbulb, Mail } from 'lucide-react';
+import { countSwitches, type SchoolSettingsValue } from './tenantSettings';
+import { LearningSettingsForm } from '../learning/LearningSettingsForm';
+import { validateLearningSettings, withLearningDefaults } from '../../lib/learningChecks';
 
 
 /**
@@ -99,7 +101,9 @@ function AccordionSection({ icon: Icon, iconColor, title, summary, defaultOpen =
  * instead of six separate boxes), and Advanced (the isolated-backend override — closed by
  * default, since "leave blank unless..." describes the rare case, not the common one). */
 export function SchoolSettingsFields({ value, onChange }: { value: SchoolSettingsValue; onChange: (v: SchoolSettingsValue) => void }) {
-  const enabledFeatureCount = Object.values(value.features).filter(Boolean).length;
+  const switches = countSwitches(value.features);
+  const learning = withLearningDefaults(value.features.learningCheckSettings);
+  const learningProblems = value.features.learningChecks ? validateLearningSettings(learning) : [];
 
   return (
     <div className="space-y-3">
@@ -162,7 +166,7 @@ export function SchoolSettingsFields({ value, onChange }: { value: SchoolSetting
         icon={ToggleRight}
         iconColor="bg-violet-500/10 text-violet-500"
         title="Features"
-        summary={`${enabledFeatureCount}/${Object.keys(value.features).length} enabled`}
+        summary={`${switches.on}/${switches.total} enabled`}
       >
         <div className="pt-1 divide-y divide-gray-100 dark:divide-white/5">
           <ToggleRow
@@ -270,8 +274,24 @@ export function SchoolSettingsFields({ value, onChange }: { value: SchoolSetting
             checked={value.features.insights}
             onChange={(v) => onChange({ ...value, features: { ...value.features, insights: v } })}
           />
+          <ToggleRow
+            icon={Lightbulb}
+            title="Learning checks"
+            description={`After class, TALI drafts two short questions from the session's slides; the lecturer approves them and students answer within days, seeing Right, Partly or Missed with the slide to revisit. Leaders see Learning evidence (what students understood, never a measure of teaching). Needs TALI on${value.features.insights ? '' : ' (TALI is off, so this stays off)'}.`}
+            checked={value.features.learningChecks}
+            onChange={(v) => onChange({ ...value, features: { ...value.features, learningChecks: v } })}
+          />
         </div>
       </AccordionSection>
+
+      {value.features.learningChecks && (
+        <AccordionSection icon={Lightbulb} iconColor="bg-amber-500/10 text-amber-600" title="Learning checks settings" summary={`Open day ${learning.checkWindowDays[0]}–${learning.checkWindowDays[1]}`} defaultOpen={false}>
+          <div className="pt-4 space-y-3">
+            <LearningSettingsForm value={learning} onChange={(s) => onChange({ ...value, features: { ...value.features, learningCheckSettings: s } })} />
+            {learningProblems.map((p) => <p key={p} role="alert" className="text-xs text-rose-600 dark:text-rose-400">{p}</p>)}
+          </div>
+        </AccordionSection>
+      )}
 
       <AccordionSection
         icon={Server}

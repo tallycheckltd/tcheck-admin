@@ -1,4 +1,5 @@
 import type { RoleName, CanonicalScopeLevel } from '../shared/roles';
+import type { LearningCheckSettings } from '../lib/learningChecks';
 /** P2 — every role is defined once, in shared/roles.ts (a byte-identical copy of the server's). */
 export type Role = RoleName;
 
@@ -93,6 +94,10 @@ export interface SchoolFeatures {
   classChanges?: boolean;
   /** Opt-in (Visitors) — staff invite visitors, the guard tablet checks them in, ICT sees the Visitors section. */
   visitors?: boolean;
+  /** Opt-in (Learning checks, 15 Nov) — needs `insights` on too; off hides every part of it. */
+  learningChecks?: boolean;
+  /** The school's Learning checks settings (JSON); absent = the defaults. */
+  learningCheckSettings?: Partial<LearningCheckSettings>;
   /** Opt-in (2026-11-29) — conferences with printed badges under Visitors → Events & badges. */
   visitorEvents?: boolean;
   /** Opt-in — leaders the School Admin chooses get a weekly or monthly email of the numbers (Reports → Leadership digest). */
@@ -588,6 +593,8 @@ export interface ClassAttendanceDetail {
     room?: string;
     courseName: string;
     courseCode: string;
+    /** The unit's id, where the server sends it (Learning checks uses it for "Always wait for me"). */
+    courseId?: string;
     allowManualLecturerOverride: boolean;
     isOnline?: boolean;
     checkInStart?: string | null;

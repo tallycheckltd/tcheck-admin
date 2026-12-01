@@ -119,6 +119,31 @@ async function requestText(path: string): Promise<string> {
   return res.text();
 }
 
+/**
+ * A multipart upload (e.g. a session's slides) with the same sign-in handling as request(). The
+ * browser sets the multipart Content-Type and boundary itself, so no JSON header is sent.
+ */
+async function requestForm<T>(path: string, form: FormData): Promise<T> {
+  const grant = getSupportSession()?.grantId;
+  const send = (t: string | null) => fetch(`${BASE}${path}`, {
+    method: 'POST',
+    body: form,
+    headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(grant ? { 'X-Support-Grant': grant } : {}) },
+    cache: 'no-store',
+  });
+  let res = await send(localStorage.getItem('accessToken'));
+  if (res.status === 401 && localStorage.getItem('refreshToken')) {
+    const tokens = await refreshAccessTokenSingleton();
+    if (tokens) res = await send(tokens.accessToken);
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Upload failed' }));
+    if (res.status === 403) throw new PermissionDeniedError(err.error && err.error !== 'Insufficient permissions' ? err.error : PERMISSION_DENIED_MESSAGE);
+    throw Object.assign(new Error(err.error || 'Upload failed'), { code: err.code as string | undefined, status: res.status });
+  }
+  return res.json();
+}
+
 /** A file download (PDF, Word) with the same sign-in handling; keeps the server's file name. */
 async function requestBlob(path: string): Promise<{ blob: Blob; filename: string }> {
   const grant = getSupportSession()?.grantId;
@@ -134,6 +159,7 @@ async function requestBlob(path: string): Promise<{ blob: Blob; filename: string
 }
 
 export const api = {
+  postForm: <T>(path: string, form: FormData) => requestForm<T>(path, form),
   getBlob: (path: string) => requestBlob(path),
   get: <T>(path: string) => request<T>(path),
   getText: (path: string) => requestText(path),

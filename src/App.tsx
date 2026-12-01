@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -100,6 +101,9 @@ import { AdminProgramDetailPage } from './pages/admin/AdminProgramDetailPage';
 import { LegalPage } from './pages/LegalPage';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 
+// Learning checks — the no-phone page students open from email: its own small chunk.
+const LearnPage = lazy(() => import('./pages/public/LearnPage'));
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -121,6 +125,8 @@ export default function App() {
             <Route path="/email-preferences" element={<EmailPreferencesPage />} />
             {/* Visitors — "View your pass", the link in a visitor's email; the random token is the only credential. */}
             <Route path="/pass/:qrToken" element={<VisitorPassPage />} />
+            {/* Learning checks — the link emailed to students without the app; the random token is the only credential. */}
+            <Route path="/learn/:webToken" element={<Suspense fallback={null}><LearnPage /></Suspense>} />
             <Route element={<DashboardLayout />}>
               {/* Admin routes (SUPER_ADMIN + SCHOOL_ADMIN) */}
               <Route path="/admin" element={<OverviewPage />} />

@@ -1,5 +1,5 @@
 import { VisitorSettingsPage } from '../visitors/VisitorSettingsPage';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { CheckoutPolicyCard } from '../../components/attendance/CheckoutPolicyCard';
 import { Can } from '../../components/shared/Can';
 import { useApi, useMutation } from '../../hooks/useApi';
@@ -11,6 +11,10 @@ import { Settings, UserCheck, School as SchoolIcon } from 'lucide-react';
 import type { School } from '../../types';
 import { SwitchesCard, type TaliAccess } from '../tali/TaliSetup';
 import { AgentActivityCard, AgentSettingsCard } from './TaliAgentsSettings';
+import { schoolHasLearningChecks } from '../../lib/learningChecks';
+
+// Learning checks: its own chunk, loaded only for schools that have the feature.
+const LearningChecksSettingsCard = lazy(() => import('../../components/learning/LearningChecksSettingsCard'));
 
 const emptyForm = {
   lateThresholdMinutes: 10,
@@ -106,6 +110,12 @@ export function SettingsPage() {
 
       <div className="max-w-xl space-y-5">
         {tali?.switches && <SwitchesCard initial={tali.switches} />}
+        {/* Learning checks — under the TALI switches; only where the platform switched it on (with TALI). */}
+        {user?.role === 'SCHOOL_ADMIN' && schoolHasLearningChecks(user.school) && (
+          <Can perm="MANAGE_SCHOOL_SETTINGS" newForLecturer>
+            <Suspense fallback={null}><LearningChecksSettingsCard /></Suspense>
+          </Can>
+        )}
         {/* Action Engine F7 — Settings > TALI agents: switches, limits and the activity log. */}
         {user?.role === 'SCHOOL_ADMIN' && (
           <Can perm="MANAGE_SCHOOL_SETTINGS" newForLecturer>

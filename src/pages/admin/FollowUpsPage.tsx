@@ -13,6 +13,10 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { StatCard } from '../../components/ui/StatCard';
+import { useAuth } from '../../context/AuthContext';
+import { schoolHasLearningChecks } from '../../lib/learningChecks';
+import { CaseLearningBlock, type CaseLearning } from '../../components/learning/CaseLearningBlock';
+import { LoopedInView } from '../../components/learning/LoopedInView';
 import { RetentionImpactCard } from './RetentionImpactCard';
 
 /**
@@ -34,7 +38,10 @@ interface CaseDetail {
   outcome: string | null; outcomeReason: string | null; recoveredAt: string | null; recoveryRate: number | null; recoveredBy: string | null; student: Person; owner: Person | null; escalatedTo: Person | null;
   reasons: { text: string; at: string }[]; strip: { weekStart: string; held: number; attended: number }[];
   recovery: { before: { percent: number } | null; since: { percent: number } | null; recovered: boolean } | null;
-  canAssign: boolean; timeline: { id: string; kind: string; at: string; by: string | null; sensitive: boolean; body: string | null }[];
+  canAssign: boolean;
+  /** Learning checks: read-only context, present only for students who share their name with lecturers (null otherwise). */
+  learning?: CaseLearning | null;
+  timeline: { id: string; kind: string; at: string; by: string | null; sensitive: boolean; body: string | null }[];
 }
 
 const muted = 'text-slate-600 dark:text-slate-400';
@@ -214,9 +221,17 @@ function WeekLine() {
 }
 
 export function FollowUpsPage() {
+  const { user } = useAuth();
+  // Learning checks "lecturer in the loop": a lecturer reads the cases about their units and adds notes.
+  if (user?.role === 'LECTURER' && schoolHasLearningChecks(user.school)) return <LoopedInView />;
+  return <CasesView />;
+}
+
+function CasesView() {
   const [tab, setTab] = useState<Tab>('mine');
   const [search, setSearch] = useState('');
-  const [openId, setOpenId] = useState<string | null>(null);
+  // A notification can link straight to one case (/follow-ups?case=<id>), e.g. a lecturer kept in the loop.
+  const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('case'));
   const qs = new URLSearchParams({ tab, ...(search.trim() ? { search: search.trim() } : {}) });
   const { data, loading, error, refetch } = useApi<ListResponse>(`/follow-ups?${qs}`);
 
@@ -310,6 +325,8 @@ export function FollowUpsPage() {
 }
 
 function CasePanel({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+  const { user } = useAuth();
+  const learningOn = schoolHasLearningChecks(user?.school);
   const { data: c, refetch } = useApi<CaseDetail>(`/follow-ups/${id}`);
   const { data: owners } = useApi<{ owners: { id: string; name: string }[] }>(c?.canAssign ? '/follow-ups/owners' : null);
   const [busy, setBusy] = useState(false);
@@ -411,6 +428,8 @@ function CasePanel({ id, onClose, onChanged }: { id: string; onClose: () => void
               )}
             </div>
           </section>
+
+          {learningOn && c.learning && <CaseLearningBlock data={c.learning} titleClass={sectionTitle} />}
 
           {!closed && (
             <section className="space-y-3">
