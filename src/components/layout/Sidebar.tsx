@@ -20,6 +20,7 @@ import { ROLE_LABEL } from '../../lib/rbac';
 import * as NAV from './navConfig';
 import type { IconName, NavLinkDef } from './navConfig';
 import { roleDef, ROLE_TABLE, homeRouteFor, type RoleName } from '../../shared/roles';
+import { tcheckOn, visitorsOnlyPath } from '../../lib/products';
 
 // P2: nav items live in navConfig.ts as plain data (icon names); this maps the names to components.
 const ICONS: Record<IconName, React.ComponentType<{ size?: number }>> = { ShieldCheck, BarChart3, Battery, BookOpen, Calendar, CalendarClock, ClipboardList, DoorOpen, Eye, FileBarChart, FileText, GraduationCap, IdCard, Layers, LayoutDashboard, LifeBuoy, Link2, MailCheck, Megaphone, MessageSquare, MessageSquareQuote, Network, Plug, Presentation, Radar, Radio, ScanEye, ScrollText, School, Settings, ShieldAlert, Siren, Smartphone, Sparkles, Star, Tags, UploadCloud, UserCheck, Users, Users2, Wrench };
@@ -583,10 +584,14 @@ export function Sidebar({
   const isCemManager = navSet === 'cemManager';
   const cemManagerNavLinks = withIcons(NAV.cemManagerLinks);
 
+  // Products: Tcheck off (a visitors-only organisation) — the Tcheck routes refuse, so neither their
+  // badges nor their links appear (filtered at the end, after every role's sections are built).
+  const hasTcheck = tcheckOn(user);
+
   // Pending-approvals badge — only SCHOOL_ADMIN gets a Students link in the sidebar today, and
   // dashboard-stats is already scoped to their own school server-side.
   const { data: dashboardStats } = useApi<DashboardStats>(
-    isAdmin && !isSuperAdmin ? '/attendance/dashboard-stats' : null,
+    isAdmin && !isSuperAdmin && hasTcheck ? '/attendance/dashboard-stats' : null,
     { refetchIntervalMs: 60_000, refetchWhenVisible: true },
   );
   const pendingApprovals = dashboardStats?.pendingApprovals || 0;
@@ -595,7 +600,7 @@ export function Sidebar({
   // TALI permission for this role (a School Admin also sees it while staff TALI is off, to turn it
   // back on). Never for Super Admin or students.
   const { data: taliAccess } = useApi<{ enabled: boolean; switches?: unknown }>(
-    user?.schoolId && !isSuperAdmin && user.role !== 'STUDENT' ? '/insights/access' : null,
+    user?.schoolId && !isSuperAdmin && user.role !== 'STUDENT' && hasTcheck ? '/insights/access' : null,
   );
   const taliLinks: NavItem[] = taliAccess?.enabled || taliAccess?.switches ? [{ to: '/tali', icon: Sparkles, label: 'TALI' }] : [];
 
@@ -612,7 +617,7 @@ export function Sidebar({
   // CEM outright, so skip the fetch rather than firing it just to eat a console error every load.
   const { data: escalationsData, refetch: refetchEscalations } = useApi<Escalation[]>(
     // P10: not the platform (refused); P9: a CEM Manager has no escalations queue.
-    isCxm || isSuperAdmin || navSet === 'cemManager' ? null : '/escalations?status=OPEN',
+    isCxm || isSuperAdmin || navSet === 'cemManager' || !hasTcheck ? null : '/escalations?status=OPEN',
     { refetchIntervalMs: 30_000, refetchWhenVisible: true },
   );
   const openEscalationsCount = escalationsData?.length || 0;
@@ -621,7 +626,7 @@ export function Sidebar({
   // escalations badge above. STUDENT never renders this sidebar at all, so '/facility-tickets'
   // here always resolves to the LECTURER/admin "my queue + unclaimed" scope, never a student's own.
   const { data: facilityTicketsData, refetch: refetchFacilityTickets } = useApi<FacilityTicket[]>(
-    user?.school?.features?.execEdSuite ? '/facility-tickets?status=OPEN' : null,
+    user?.school?.features?.execEdSuite && hasTcheck ? '/facility-tickets?status=OPEN' : null,
     { refetchIntervalMs: 30_000, refetchWhenVisible: true },
   );
   const openFacilityTicketsCount = facilityTicketsData?.length || 0;
@@ -796,6 +801,13 @@ export function Sidebar({
     sections.push({ links: addFacilitiesBadge(filterByPermission(cxmLinks)) });
   }
   for (const s of sections) s.links = s.links.filter((l) => !l.superAdminOnly || isSuperAdmin);
+  if (!hasTcheck) {
+    for (const s of sections) {
+      s.links = s.links
+        .filter((l) => visitorsOnlyPath(l.to))
+        .map((l) => (l.children ? { ...l, children: l.children.filter((c) => visitorsOnlyPath(c.to)) } : l));
+    }
+  }
 
   // Few pages (say a Staff account's 3): a narrower card, so it reads in proportion to its content.
   const pageCount = sections.reduce((n, s) => n + s.links.reduce((m, l) => m + (l.children?.length || 1), 0), 0);

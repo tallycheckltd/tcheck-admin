@@ -8,6 +8,7 @@ import { Sidebar } from './Sidebar';
 import { GlobalSearchBar } from './GlobalSearchBar';
 import { PermissionNotice } from '../shared/PermissionNotice';
 import { TermsAcceptancePage } from '../../pages/TermsAcceptancePage';
+import { tcheckOn, visitorsOnlyPath, visitorsHomeFor } from '../../lib/products';
 
 /** Pages a Super Admin may open (P10). */
 const PLATFORM_PATHS = /^\/(platform|profile|legal|settings\/compliance)(\/|$)/;
@@ -65,6 +66,9 @@ export function DashboardLayout() {
   // First login of an admin-created account, or the terms changed since it last accepted (QA plan Phase 21):
   // nothing else in the dashboard is reachable until the current terms are accepted.
   if (user.termsRequired) return <TermsAcceptancePage />;
+  // Products: a visitors-only organisation (Tcheck off) has only the Visitors and shared pages;
+  // the post-login home and any Tcheck link land on its Visitors home instead.
+  if (!tcheckOn(user) && !visitorsOnlyPath(location.pathname)) return <Navigate to={visitorsHomeFor(user.role)} replace />;
 
   // The content's left margin clears the floating sidebar (12px offset + its width + 12px gap).
   // The width depends on the sidebar's state (rail / few pages / full), which it publishes as

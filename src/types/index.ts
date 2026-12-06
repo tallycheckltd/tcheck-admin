@@ -102,6 +102,8 @@ export interface SchoolFeatures {
   visitorEvents?: boolean;
   /** Opt-in — leaders the School Admin chooses get a weekly or monthly email of the numbers (Reports → Leadership digest). */
   leadershipDigest?: boolean;
+  /** Opt-out (Products) — Tcheck itself. False = a visitors-only organisation (lib/products.ts). */
+  tcheck?: boolean;
 }
 
 export type AttendanceMode = 'CALENDAR_BASED' | 'STAGE_BASED';

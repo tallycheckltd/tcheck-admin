@@ -3,7 +3,7 @@ import type { ElementType, ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Input } from '../ui/Input';
 import { Slider } from '../ui/Slider';
-import { Tags, UserCheck, MessageSquareOff, MessageSquare, ShieldCheck, Megaphone, ScanFace, Timer, CalendarDays, Layers, ChevronDown, ToggleRight, Server, Briefcase, Sparkles, IdCard, ArrowRightLeft, CalendarClock, DoorOpen, Lightbulb, Mail } from 'lucide-react';
+import { Tags, UserCheck, MessageSquareOff, MessageSquare, ShieldCheck, Megaphone, ScanFace, Timer, CalendarDays, Layers, ChevronDown, ToggleRight, Server, Briefcase, Sparkles, IdCard, ArrowRightLeft, CalendarClock, DoorOpen, Lightbulb, Mail, GraduationCap, Boxes } from 'lucide-react';
 import { countSwitches, type SchoolSettingsValue } from './tenantSettings';
 import { LearningSettingsForm } from '../learning/LearningSettingsForm';
 import { validateLearningSettings, withLearningDefaults } from '../../lib/learningChecks';
@@ -105,8 +105,40 @@ export function SchoolSettingsFields({ value, onChange }: { value: SchoolSetting
   const learning = withLearningDefaults(value.features.learningCheckSettings);
   const learningProblems = value.features.learningChecks ? validateLearningSettings(learning) : [];
 
+  // Products (2026-12-06): what the organisation bought. At least one stays on (the API refuses both off).
+  const setProduct = (key: 'tcheck' | 'visitors', on: boolean) => {
+    const next = { ...value.features, [key]: on };
+    if (!next.tcheck && !next.visitors) return;
+    onChange({ ...value, features: next });
+  };
+
   return (
     <div className="space-y-3">
+      <AccordionSection
+        icon={Boxes}
+        iconColor="bg-emerald-500/10 text-emerald-600"
+        title="Products"
+        summary={[value.features.tcheck && 'Tcheck', value.features.visitors && 'Visitors'].filter(Boolean).join(' + ')}
+      >
+        <div className="pt-1 divide-y divide-gray-100 dark:divide-white/5">
+          <ToggleRow
+            icon={GraduationCap}
+            title="Tcheck (student check-in)"
+            description="Courses, classes, check-in and attendance, students, Aura sensors, TALI and the rest of the academic side. Off makes a visitors-only organisation: its people see only Visitors, Users, Settings, Audit and Support."
+            checked={value.features.tcheck}
+            onChange={(v) => setProduct('tcheck', v)}
+          />
+          <ToggleRow
+            icon={DoorOpen}
+            title="Visitors"
+            description="Staff invite visitors from the dashboard; each visitor gets an email with a QR code and a six-digit code. Guards check people in and out on the gate tablet (Guard accounts), and ICT and School Admins see who is on site, the history and every invite under Visitors."
+            checked={value.features.visitors}
+            onChange={(v) => setProduct('visitors', v)}
+          />
+          <p className="py-2 text-xs text-gray-500">At least one product stays on.</p>
+        </div>
+      </AccordionSection>
+
       <AccordionSection icon={CalendarDays} iconColor="bg-blue-500/10 text-blue-500" title="Attendance">
         <div className="pt-4 space-y-4">
           <div>
@@ -238,13 +270,6 @@ export function SchoolSettingsFields({ value, onChange }: { value: SchoolSetting
             description="Adds a Change button on Classes: whoever edits classes cancels a class (kept on record, nobody can check in, left out of attendance), moves it to a free room or time (it takes the new room's beacon), or switches it online. Lecturers do the same on their own classes, no approval needed (their HOD is told). Students are told, and every change is listed on Class changes. Students need the newest app to see Cancelled/Moved; older apps simply don't show a cancelled class."
             checked={value.features.classChanges}
             onChange={(v) => onChange({ ...value, features: { ...value.features, classChanges: v } })}
-          />
-          <ToggleRow
-            icon={DoorOpen}
-            title="Visitors"
-            description="Staff invite visitors from the dashboard; each visitor gets an email with a QR code and a six-digit code. Guards check people in and out on the gate tablet (Guard accounts), and ICT and School Admins see who is on site, the history and every invite under Visitors."
-            checked={value.features.visitors}
-            onChange={(v) => onChange({ ...value, features: { ...value.features, visitors: v } })}
           />
           <ToggleRow
             icon={Tags}

@@ -154,6 +154,8 @@ const FEATURES: [string, string][] = [
   ['anonymousChat', 'Anonymous chat'], ['faceIdCheckIn', 'Face ID & baseline photo'], ['biometricStrictMode', 'Strict biometric mode'], ['dwellTimeTracking', 'Dwell time'],
   ['profileCompletionPrompt', '"Tell us about you" profile prompt'],
 ];
+/** Products (2026-12-06) — what the organisation bought; Tcheck is on unless unticked. */
+const PRODUCTS: [string, string][] = [['tcheck', 'Tcheck (student check-in)'], ['visitors', 'Visitors (visitor management)']];
 type ExtraAdmin = { firstName: string; lastName: string; email: string };
 
 /**
@@ -163,7 +165,7 @@ type ExtraAdmin = { firstName: string; lastName: string; email: string };
  * single-campus school gets its own group created on the spot and the new campus joins it.
  */
 function TenantWizard({ open, groups, presetGroup, branchOf, onClose, onDone }: { open: boolean; groups: { id: string; name: string }[]; presetGroup?: string; branchOf?: Tenant; onClose: () => void; onDone: () => void }) {
-  const blank = () => ({ name: '', code: '', color: '#2563eb', group: presetGroup ?? '', newGroup: '', isolated: false, apiBaseUrl: '', attendanceMode: 'CALENDAR_BASED', features: { profileCompletionPrompt: true } as Record<string, boolean>, late: 10, veryLate: 20, t1: false, t2: false, t3: false, firstName: '', lastName: '', email: '' });
+  const blank = () => ({ name: '', code: '', color: '#2563eb', group: presetGroup ?? '', newGroup: '', isolated: false, apiBaseUrl: '', attendanceMode: 'CALENDAR_BASED', features: { profileCompletionPrompt: true, tcheck: true } as Record<string, boolean>, late: 10, veryLate: 20, t1: false, t2: false, t3: false, firstName: '', lastName: '', email: '' });
   const [step, setStep] = useState(1);
   const [f, setF] = useState(blank);
   const [extra, setExtra] = useState<ExtraAdmin[]>([]);
@@ -201,6 +203,7 @@ function TenantWizard({ open, groups, presetGroup, branchOf, onClose, onDone }: 
     setResult({ ...r, extras });
     setStep(5);
   };
+  const noProduct = !f.features.tcheck && !f.features.visitors;
   const close = () => { if (step === 5) onDone(); else onClose(); };
   const title = branchOf ? `Add a campus to ${branchOf.name}` : presetGroup ? `Add a campus to ${groups.find((g) => g.id === presetGroup)?.name ?? 'this institution'}` : 'New institution';
   return (
@@ -222,16 +225,29 @@ function TenantWizard({ open, groups, presetGroup, branchOf, onClose, onDone }: 
           {f.isolated && <Input label="API base URL" value={f.apiBaseUrl} onChange={(e) => setF({ ...f, apiBaseUrl: e.target.value })} />}
         </>)}
         {step === 2 && (<>
-          <select aria-label="Type" className="w-full rounded-lg border px-2 py-2 dark:bg-white/5" value={f.attendanceMode} onChange={(e) => setF({ ...f, attendanceMode: e.target.value })}>
-            <option value="CALENDAR_BASED">Calendar-based</option><option value="STAGE_BASED">Training pipeline</option>
-          </select>
-          {FEATURES.map(([k, label]) => (
-            <label key={k} className="flex gap-2 items-center"><input type="checkbox" checked={!!f.features[k]} onChange={(e) => setF({ ...f, features: { ...f.features, [k]: e.target.checked } })} /> {label}</label>
-          ))}
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <label className="text-xs text-gray-500">Late after (min)<input type="number" min={0} value={f.late} onChange={(e) => setF({ ...f, late: Number(e.target.value) })} className="w-full rounded-lg border px-2 py-1.5 mt-1 dark:bg-white/5" /></label>
-            <label className="text-xs text-gray-500">Very late after (min)<input type="number" min={0} value={f.veryLate} onChange={(e) => setF({ ...f, veryLate: Number(e.target.value) })} className="w-full rounded-lg border px-2 py-1.5 mt-1 dark:bg-white/5" /></label>
-          </div>
+          {/* Products (2026-12-06): Tcheck, Visitors or both. Tcheck off = a visitors-only organisation. */}
+          <fieldset className="rounded-lg border p-3 space-y-2" data-testid="wizard-products">
+            <legend className="px-1 font-medium">Products</legend>
+            {PRODUCTS.map(([k, label]) => (
+              <label key={k} className="flex gap-2 items-center"><input type="checkbox" checked={!!f.features[k]} onChange={(e) => setF({ ...f, features: { ...f.features, [k]: e.target.checked } })} /> {label}</label>
+            ))}
+            {f.features.visitors && (
+              <label className="flex gap-2 items-center pl-6"><input type="checkbox" checked={!!f.features.visitorEvents} onChange={(e) => setF({ ...f, features: { ...f.features, visitorEvents: e.target.checked } })} /> Events & badges</label>
+            )}
+            {noProduct && <p className="text-xs text-red-600">Choose Tcheck, Visitors or both.</p>}
+          </fieldset>
+          {f.features.tcheck && (<>
+            <select aria-label="Type" className="w-full rounded-lg border px-2 py-2 dark:bg-white/5" value={f.attendanceMode} onChange={(e) => setF({ ...f, attendanceMode: e.target.value })}>
+              <option value="CALENDAR_BASED">Calendar-based</option><option value="STAGE_BASED">Training pipeline</option>
+            </select>
+            {FEATURES.map(([k, label]) => (
+              <label key={k} className="flex gap-2 items-center"><input type="checkbox" checked={!!f.features[k]} onChange={(e) => setF({ ...f, features: { ...f.features, [k]: e.target.checked } })} /> {label}</label>
+            ))}
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <label className="text-xs text-gray-500">Late after (min)<input type="number" min={0} value={f.late} onChange={(e) => setF({ ...f, late: Number(e.target.value) })} className="w-full rounded-lg border px-2 py-1.5 mt-1 dark:bg-white/5" /></label>
+              <label className="text-xs text-gray-500">Very late after (min)<input type="number" min={0} value={f.veryLate} onChange={(e) => setF({ ...f, veryLate: Number(e.target.value) })} className="w-full rounded-lg border px-2 py-1.5 mt-1 dark:bg-white/5" /></label>
+            </div>
+          </>)}
         </>)}
         {step === 3 && (<>
           <p className="text-gray-500">T0 (service & billing counts) is always on. T1, T2 and T3 stay off until the contract allows them.</p>
@@ -264,7 +280,7 @@ function TenantWizard({ open, groups, presetGroup, branchOf, onClose, onDone }: 
         {(error || extraError) && <p className="text-red-600">{error || extraError}</p>}
         <div className="flex justify-between">
           {step > 1 && step < 5 ? <Button variant="secondary" onClick={() => setStep(step - 1)}>Back</Button> : <span />}
-          {step < 4 && <Button disabled={step === 1 && (!f.name || !f.code || (f.group === '__new__' && !f.newGroup.trim()))} onClick={() => setStep(step + 1)}>Next</Button>}
+          {step < 4 && <Button disabled={(step === 1 && (!f.name || !f.code || (f.group === '__new__' && !f.newGroup.trim()))) || (step === 2 && noProduct)} onClick={() => setStep(step + 1)}>Next</Button>}
           {step === 4 && <Button data-testid="wizard-create" disabled={loading || !f.firstName || !f.lastName || !f.email} onClick={() => void submit()}>Create</Button>}
           {step === 5 && <Button onClick={close}>Done</Button>}
         </div>

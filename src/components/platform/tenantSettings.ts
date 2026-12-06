@@ -23,6 +23,7 @@ export const defaultFeatures: FeatureSwitches = {
   learningChecks: false,
   visitorEvents: false,
   leadershipDigest: false,
+  tcheck: true,
 };
 
 export interface SchoolSettingsValue {
