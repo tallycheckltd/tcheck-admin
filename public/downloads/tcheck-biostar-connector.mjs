@@ -100,6 +100,17 @@
  *
  * 1.6.0 (2026-11-29) — conference badges: TCB… codes are cleaned up like the other Tcheck codes, and a
  * visitor user can be deleted (30 days after the visit, only when marked Tcheck and switched off).
+ *
+ * 1.6.1 (2026-12-08) — what a real BioStation 3 (BS3-DB, firmware 1.3.1) on BioStar 2.9.12.31 showed:
+ *   - An event's `datetime` is the DEVICE's stamp and is real UTC, while `server_datetime` (and every time
+ *     the server itself reads or writes: user start/expiry) is the server's wall-clock. The shift only
+ *     applies to the server's times: shifting the device's stamp put every scan 3 h in the past, so Tcheck
+ *     ignored them as outside the visit. toEvent now reads each stamp the way it was written, and the
+ *     event search covers both readings.
+ *   - A BioStation 3 reports `version` as an object ({ product_name, firmware, … }), not a string; the
+ *     inventory sent the object and Tcheck refused every heartbeat. firmware is now always text or null.
+ *   - It reads QR with its camera (`barcode.use_visual_barcode`), not a barcode module (`use_barcode`).
+ *   - The event clock is judged on the server's own stamp (server_datetime), since device stamps are UTC.
  */
 
 import fs from 'node:fs';
@@ -107,7 +118,7 @@ import https from 'node:https';
 import tls from 'node:tls';
 import crypto from 'node:crypto';
 
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const MARKER = 'Tcheck'; // department on every BioStar user the connector creates
 
 /** --config <file> (or CONNECTOR_CONFIG): KEY=VALUE lines. Values already in the environment win. */
@@ -410,6 +421,22 @@ const BS = {
   dt(iso) { return `${new Date(Date.parse(iso) + this.shiftMs).toISOString().slice(0, 19)}.00Z`; },
   /** A BioStar datetime string → the real instant (ISO, UTC). */
   fromBs(s) { const t = Date.parse(s); return Number.isNaN(t) ? null : new Date(t - this.shiftMs).toISOString(); },
+  /**
+   * An event's real instant (1.6.1). `server_datetime` is written by the BioStar server, so it is read
+   * like every other server time (shifted). `datetime` is the device's own stamp: a real BioStation 3
+   * writes it in UTC whatever the server does. A device can't stamp a scan after the server received
+   * it, so a device stamp that, read as UTC, lands more than 5 minutes after the server's receipt was
+   * written in wall-clock time and is shifted back. With no server stamp, now is the reference (an
+   * event can't be from the future either). Unshifted servers (shift 0): both readings are the same.
+   */
+  eventTime(ev) {
+    const server = ev?.server_datetime ? this.fromBs(ev.server_datetime) : null;
+    const raw = ev?.datetime ? Date.parse(ev.datetime) : NaN;
+    if (Number.isNaN(raw)) return server;
+    const reference = server ? Date.parse(server) : Date.now();
+    if (raw <= reference + 5 * 60_000) return new Date(raw).toISOString();
+    return new Date(raw - this.shiftMs).toISOString();
+  },
   setShiftMinutes(m) { const v = Number(m); if (Number.isFinite(v) && Math.abs(v) <= 14 * 60) this.shiftMs = v * 60_000; },
 
   async getUser(userId) {
@@ -622,11 +649,16 @@ const BS = {
     return out;
   },
 
-  /** Events between two times, oldest first, 200 a page (a busy gate can pass 200 a minute). */
+  /**
+   * Events between two times, oldest first, 200 a page (a busy gate can pass 200 a minute). BioStar
+   * searches on the device stamp, which may be UTC (a real BioStation 3) or the server's wall-clock, so
+   * the window covers both readings; Tcheck drops what it already has.
+   */
   async searchEvents(fromIso, toIso, maxPages = 20) {
     const out = []; const seen = new Set();
-    const shift = (iso) => new Date(Date.parse(iso) + this.shiftMs).toISOString();
-    let from = shift(fromIso); toIso = shift(toIso);
+    const a = Date.parse(fromIso); const b = Date.parse(toIso);
+    let from = new Date(Math.min(a, a + this.shiftMs)).toISOString();
+    toIso = new Date(Math.max(b, b + this.shiftMs)).toISOString();
     for (let page = 0; page < maxPages; page += 1) {
       const data = await this.call('POST', '/api/events/search', {
         Query: { limit: 200, conditions: [{ column: 'datetime', operator: 3, values: [from, toIso] }], orders: [{ column: 'datetime', descending: false }] },
@@ -671,14 +703,18 @@ const BS = {
     if (idx != null && BS_TIME_ZONES[String(idx)] !== undefined) out.timeZoneOffsetMinutes = BS_TIME_ZONES[String(idx)];
     const list = devices ?? this.rows(await this.call('GET', '/api/devices').catch(() => ({}))).map(deviceInfo);
     for (const d of list.filter((x) => x.readsQr).slice(0, 50)) {
-      const v = findKey(await this.call('GET', `/api/devices/${encodeURIComponent(d.id)}/config`).catch(() => null), 'use_barcode');
-      out.readers.push({ id: String(d.id), qrOn: v == null ? null : String(v) === 'true' || v === true });
+      // A barcode module (use_barcode) or, on a BioStation 3, the camera (use_visual_barcode): either reads QR.
+      const config = await this.call('GET', `/api/devices/${encodeURIComponent(d.id)}/config`).catch(() => null);
+      const on = (v) => String(v) === 'true' || v === true;
+      const module = findKey(config, 'use_barcode'); const camera = findKey(config, 'use_visual_barcode');
+      out.readers.push({ id: String(d.id), qrOn: module == null && camera == null ? null : on(module) || on(camera) });
     }
     // The newest event in the last day (raw, unshifted): its time against now shows how this server writes times.
     try {
       const now = Date.now();
       const data = await this.call('POST', '/api/events/search', { Query: { limit: 1, conditions: [{ column: 'datetime', operator: 3, values: [new Date(now - 26 * 3_600_000).toISOString(), new Date(now + 15 * 3_600_000).toISOString()] }], orders: [{ column: 'datetime', descending: true }] } });
-      const raw = this.rows(data)[0]?.datetime ?? this.rows(data)[0]?.server_datetime;
+      // The server's own stamp: a device's stamp is UTC even on a wall-clock server (BioStation 3, 1.6.1).
+      const raw = this.rows(data)[0]?.server_datetime ?? this.rows(data)[0]?.datetime;
       const t = raw ? Date.parse(raw) : NaN;
       if (Number.isFinite(t) && now - t < 30 * 60_000) out.eventClockOffsetMinutes = Math.round((t - now) / (15 * 60_000)) * 15;
     } catch { /* no events API rights: Tcheck relies on the lane test */ }
@@ -702,6 +738,15 @@ function findKey(obj, key, depth = 0) {
 }
 
 /** A BioStar device as Tcheck shows it: model, firmware, IP, online, and what it can read (by model). */
+/**
+ * The firmware version as text. Older readers give `version` as a string; a BioStation 3 gives an object
+ * ({ product_name, hardware, firmware, kernel, … }). Never an object: Tcheck refuses the heartbeat then.
+ */
+function firmwareOf(d) {
+  const text = (v) => (typeof v === 'string' || typeof v === 'number') && String(v).trim() ? String(v).trim().slice(0, 60) : null;
+  return text(d?.version) ?? text(d?.version?.firmware) ?? text(d?.firmware_version) ?? text(d?.system?.firmware_version) ?? null;
+}
+
 function deviceInfo(d) {
   const model = String(d.device_type_id?.name ?? d.device_type?.name ?? d.model ?? '');
   const m = model.toUpperCase();
@@ -711,7 +756,7 @@ function deviceInfo(d) {
   const status = d.status ?? d.connection_status;
   return {
     id: String(d.id), name: String(d.name ?? d.id), model: model || null,
-    firmware: d.version ?? d.firmware_version ?? d.system?.firmware_version ?? null, ip: d.lan?.ip ?? d.ip ?? null,
+    firmware: firmwareOf(d), ip: d.lan?.ip ?? d.ip ?? null,
     online: status == null ? true : ['1', 'true', 'online', 'connected'].includes(String(status).toLowerCase()),
     readsQr: qr, readsFinger: finger, readsFace: face,
   };
@@ -893,7 +938,7 @@ async function pollJobs(waitMs = 0) {
 
 const pending = [];
 const toEvent = (ev) => ({
-  id: String(ev.id ?? `${ev.device_id?.id}-${ev.index}-${ev.datetime}`), datetime: BS.fromBs(ev.datetime ?? ev.server_datetime) ?? ev.datetime ?? ev.server_datetime,
+  id: String(ev.id ?? `${ev.device_id?.id}-${ev.index}-${ev.datetime}`), datetime: BS.eventTime(ev) ?? ev.datetime ?? ev.server_datetime,
   deviceId: ev.device_id?.id != null ? String(ev.device_id.id) : null,
   userId: ev.user_id?.user_id != null ? String(ev.user_id.user_id) : (ev.user_id?.id != null ? String(ev.user_id.id) : null),
   eventCode: ev.event_type_id?.code != null ? String(ev.event_type_id.code) : null, eventName: ev.event_type_id?.name ?? null,

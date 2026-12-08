@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Loader2, Smartphone, UserRound, XCircle } from 'lucide-react';
@@ -100,6 +100,37 @@ function eventNote(p: Pass): string {
   return `${e.name}. Come and go between ${e.dayStart} and ${e.dayEnd} on the event days.`;
 }
 
+/**
+ * The QR a gate reader scans (2026-12-08, after a real BioStation 3, which reads QR with its face camera at
+ * 30–100 cm): as large as the card allows; error correction L, so a 23-character code fits the smallest
+ * grid (21×21 instead of 25×25 at M) and each square is bigger; the standard 4-square white border that
+ * readers need to find the code; black on white in dark mode too. The screen stays on while it shows.
+ */
+export function ScanQr({ value, title }: { value: string; title: string }) {
+  useEffect(() => {
+    type Lock = { release: () => Promise<void> };
+    const nav = navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<Lock> } };
+    if (!nav.wakeLock) return undefined;
+    let lock: Lock | null = null; let gone = false;
+    // The browser drops the lock when the page is hidden: ask again when it is back on screen.
+    const ask = () => {
+      if (document.visibilityState !== 'visible') return;
+      nav.wakeLock!.request('screen').then((l) => { if (gone) void l.release().catch(() => null); else lock = l; }).catch(() => null);
+    };
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => { gone = true; document.removeEventListener('visibilitychange', ask); void lock?.release().catch(() => null); };
+  }, []);
+  return (
+    <>
+      <div className="mx-auto w-full max-w-[300px] overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
+        <QRCodeSVG value={value} size={300} level="L" marginSize={4} bgColor="#FFFFFF" fgColor="#000000" title={title} style={{ display: 'block', width: '100%', height: 'auto' }} />
+      </div>
+      <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-300">Turn your screen brightness up, then hold your phone still about 30 cm (an arm's length) from the reader's camera.</p>
+    </>
+  );
+}
+
 export function VisitorPassPage() {
   const { qrToken } = useParams();
   const [pass, setPass] = useState<Pass | null>(null);
@@ -112,8 +143,16 @@ export function VisitorPassPage() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
 
+  // This phone's key for the pass, kept in memory too: the page's own requests never depend on the
+  // browser keeping storage (2026-12-08: a phone was refused as "another phone" 2 s after opening).
+  const keyRef = useRef<string | null>(null);
+  const keep = useCallback((key: string | undefined) => {
+    if (!key || !qrToken) return;
+    keyRef.current = key;
+    saveKey(qrToken, key);
+  }, [qrToken]);
   const headers = useCallback((): Record<string, string> => {
-    const k = qrToken ? readKey(qrToken) : null;
+    const k = keyRef.current ?? (qrToken ? readKey(qrToken) : null);
     // Safari on an iPad calls itself a Mac; its touch points are the only way to tell them apart.
     const touch = { 'X-Pass-Touch': String(navigator.maxTouchPoints ?? 0) };
     return k ? { ...touch, 'X-Pass-Device': k } : touch;
@@ -127,11 +166,11 @@ export function VisitorPassPage() {
         if (r.status === 409) { setOtherPhone(true); return; }
         if (!r.ok) throw new Error('This pass can’t be shown right now. Please try again in a moment.');
         const p = await r.json() as Pass;
-        if (p.deviceKey) saveKey(qrToken, p.deviceKey);
+        keep(p.deviceKey);
         setPass(p);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'This pass can’t be shown right now.'));
-  }, [qrToken, headers]);
+  }, [qrToken, headers, keep]);
   useEffect(() => { load(); }, [load]);
   // Locks the pass to this phone. Only on a tap: email link scanners load pages but never tap.
   const openHere = useCallback(() => {
@@ -142,12 +181,12 @@ export function VisitorPassPage() {
         if (r.status === 409) { setOtherPhone(true); return; }
         if (!r.ok) throw new Error('This pass can’t be opened right now. Please try again in a moment.');
         const p = await r.json() as Pass;
-        if (p.deviceKey) saveKey(qrToken, p.deviceKey);
+        keep(p.deviceKey);
         setPass(p);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'This pass can’t be opened right now.'))
       .finally(() => setOpening(false));
-  }, [qrToken, headers]);
+  }, [qrToken, headers, keep]);
   // One tap from the email: on a phone, open the pass as soon as the page is really on screen.
   const [phone] = useState(isLikelyPhone);
   const [autoTried, setAutoTried] = useState(false);
@@ -184,11 +223,18 @@ export function VisitorPassPage() {
     if (!qrToken || !pass?.canActivate) return;
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
+    // This page already got its QR once: a single "open on another phone" is checked again before the
+    // visitor is told so (a phone standing at the barrier must not lose its pass to a hiccup).
+    let shown = false; let recheck = true;
     const tick = async () => {
       try {
         const r = await fetch(`${API_BASE}/public/visitor-pass/${encodeURIComponent(qrToken)}/activate`, { method: 'POST', cache: 'no-store', credentials: 'include', headers: { 'Content-Type': 'application/json', ...headers() }, body: '{}' });
         const body = await r.json().catch(() => ({}));
-        if (r.status === 409 && body.code === 'PASS_ALREADY_OPEN') { setOtherPhone(true); return; }
+        if (r.status === 409 && body.code === 'PASS_ALREADY_OPEN') {
+          if (shown && recheck && !stop) { recheck = false; timer = setTimeout(tick, 1500); return; }
+          setOtherPhone(true); return;
+        }
+        if (r.ok) { shown = true; recheck = true; }
         if (!r.ok) { setCredError(body.error ?? 'Your QR can’t be shown right now. Give the code to the guard.'); setCred(null); return; }
         setCredError(null);
         setCred(body.credential);
@@ -265,7 +311,7 @@ export function VisitorPassPage() {
                 <div className="px-6 pt-6 text-center">
                   {pass.barrier && pass.event.qr && (
                     <>
-                      <div className="mx-auto inline-block rounded-2xl bg-white p-4 ring-1 ring-slate-200"><QRCodeSVG value={pass.event.qr} size={208} level="M" marginSize={0} title="Event pass QR code" /></div>
+                      <ScanQr value={pass.event.qr} title="Event pass QR code" />
                       <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{pass.event.openNow ? (pass.onSite ? 'Scan it at the exit flap barrier on your way out, and again when you come back.' : 'Scan this at the flap barrier.') : pass.event.nextOpensAt ? `It opens the flap barrier from ${new Date(pass.event.nextOpensAt).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.` : ''}</p>
                       <p className="text-sm text-slate-600 dark:text-slate-400">Your printed badge carries the same QR.</p>
                     </>
@@ -300,10 +346,8 @@ export function VisitorPassPage() {
                   )}
                   {pass.canActivate && cred?.state === 'LIVE' && (
                     <>
-                      <div className="mx-auto inline-block rounded-2xl bg-white p-3 ring-1 ring-slate-200">
-                        <QRCodeSVG value={cred.value} size={208} level="M" marginSize={0} title="Visitor pass QR code" />
-                      </div>
-                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{pass.onSite ? 'Scan it at the exit flap barrier on your way out.' : 'Scan this at the flap barrier.'} It works for you only, today.</p>
+                      <ScanQr value={cred.value} title="Visitor pass QR code" />
+                      <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">{pass.onSite ? 'Scan it at the exit flap barrier on your way out.' : 'Scan this at the flap barrier.'} It works for you only, today.</p>
                     </>
                   )}
                   {pass.canActivate && cred?.state === 'PENDING' && <p className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" />Getting your QR ready at the flap barrier…</p>}
