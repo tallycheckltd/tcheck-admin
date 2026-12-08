@@ -101,10 +101,10 @@ function eventNote(p: Pass): string {
 }
 
 /**
- * The QR a gate reader scans (2026-12-08, after a real BioStation 3, which reads QR with its face camera at
- * 30–100 cm): as large as the card allows; error correction L, so a 23-character code fits the smallest
- * grid (21×21 instead of 25×25 at M) and each square is bigger; the standard 4-square white border that
- * readers need to find the code; black on white in dark mode too. The screen stays on while it shows.
+ * The QR a gate reader scans. Kept exactly as the QR a real BioStation 3 accepted on 2026-12-08 (208 px,
+ * error correction M, white frame): the larger level-L version (21×21, 4-square border) was read by the
+ * same device but refused as VERIFY_FAIL_INVALID_QR, so the style is not changed without a device test.
+ * The screen stays on while it shows.
  */
 export function ScanQr({ value, title }: { value: string; title: string }) {
   useEffect(() => {
@@ -123,8 +123,8 @@ export function ScanQr({ value, title }: { value: string; title: string }) {
   }, []);
   return (
     <>
-      <div className="mx-auto w-full max-w-[300px] overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
-        <QRCodeSVG value={value} size={300} level="L" marginSize={4} bgColor="#FFFFFF" fgColor="#000000" title={title} style={{ display: 'block', width: '100%', height: 'auto' }} />
+      <div className="mx-auto inline-block rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+        <QRCodeSVG value={value} size={208} level="M" marginSize={0} title={title} />
       </div>
       <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-300">Turn your screen brightness up, then hold your phone still about 30 cm (an arm's length) from the reader's camera.</p>
     </>

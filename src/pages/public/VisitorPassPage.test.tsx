@@ -4,17 +4,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ScanQr, VisitorPassPage } from './VisitorPassPage';
 
-// 2026-12-08: a BioStation 3 reads QR with its face camera at 30–100 cm and needed the phone moved to and
-// fro. The pass QR is now the smallest grid a Tcheck code fits (21×21 at error correction L, version 1)
-// with the standard 4-square white border, so each square is as big as the screen allows.
+// 2026-12-08: the QR style a real BioStation 3 accepted (error correction M: 25×25 for a 23-character code,
+// no built-in border, inside a white frame). A level-L variant was refused by the same device.
 describe('ScanQr', () => {
   const codes = ['TCQ' + '0123456789ABCDEFGHJK', 'TCB' + 'ZYXWVTSRQPNMKJHGFEDC', 'TCD' + 'MNPQRSTVWXYZ01234567'];
 
-  it.each(codes)('renders %s as a 21×21 grid plus a 4-square border (29×29), black on white', (value) => {
+  it.each(codes)('renders %s exactly as the accepted style: error correction M, 25×25, no added border', (value) => {
     const html = renderToStaticMarkup(<ScanQr value={value} title="Visitor pass QR code" />);
-    expect(html).toContain('viewBox="0 0 29 29"');
-    expect(html).toMatch(/fill="#FFFFFF"/i);
-    expect(html).toMatch(/fill="#000000"/i);
+    expect(html).toContain('viewBox="0 0 25 25"');
     expect(html).toContain('arm');
   });
 });
