@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import type { AdminConversation, AdminConversationDetail, MessageFlag, Broadcast } from '../../types';
+import { AvatarImg } from '../../components/AvatarImg';
 
 type Tab = 'conversations' | 'flags';
 
@@ -353,8 +354,9 @@ export function AdminMessagesPage() {
                     {convoDetail.conversation.kind === 'DIRECT' && convoDetail.conversation.user1 && convoDetail.conversation.user2 ? (
                       <div className="flex items-center gap-4">
                         <div className="flex items-center gap-2">
-                          <div className="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center">
+                          <div className="relative overflow-hidden w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center">
                             <span className="text-xs font-bold text-blue-500">{convoDetail.conversation.user1.firstName[0]}</span>
+                            <AvatarImg url={convoDetail.conversation.user1.avatarUrl} />
                           </div>
                           <div>
                             <p className="text-sm font-medium text-slate-950 dark:text-white">
@@ -365,8 +367,9 @@ export function AdminMessagesPage() {
                         </div>
                         <ChevronRight size={16} className="text-slate-400 dark:text-slate-600" />
                         <div className="flex items-center gap-2">
-                          <div className="w-8 h-8 rounded-full bg-purple-500/10 flex items-center justify-center">
+                          <div className="relative overflow-hidden w-8 h-8 rounded-full bg-purple-500/10 flex items-center justify-center">
                             <span className="text-xs font-bold text-purple-500">{convoDetail.conversation.user2.firstName[0]}</span>
+                            <AvatarImg url={convoDetail.conversation.user2.avatarUrl} />
                           </div>
                           <div>
                             <p className="text-sm font-medium text-slate-950 dark:text-white">

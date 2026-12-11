@@ -12,6 +12,7 @@ import { downloadCsv } from '../../lib/csv';
 import { CareTeamCard } from '../../components/academics/CareTeamCard';
 import { StudentAttendanceAnalytics } from '../../components/academics/StudentAttendanceAnalytics';
 import { useAuth } from '../../context/AuthContext';
+import { AvatarImg } from '../../components/AvatarImg';
 
 const statusColor = { PENDING: 'yellow' as const, APPROVED: 'green' as const, REJECTED: 'red' as const, DEACTIVATED: 'gray' as const, DELETED: 'gray' as const };
 
@@ -229,8 +230,9 @@ export function UserDetailPage() {
       {/* Profile Header */}
       <div className="glass-card p-5">
         <div className="flex items-start gap-5">
-          <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-2xl font-bold shadow-lg">
+          <div className="relative overflow-hidden w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-2xl font-bold shadow-lg">
             {user.firstName[0]}{user.lastName[0]}
+            <AvatarImg url={user.avatarUrl} />
           </div>
           <div className="flex-1">
             <div className="flex items-center gap-3 flex-wrap">

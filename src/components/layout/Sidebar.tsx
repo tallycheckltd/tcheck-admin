@@ -21,6 +21,7 @@ import * as NAV from './navConfig';
 import type { IconName, NavLinkDef } from './navConfig';
 import { roleDef, ROLE_TABLE, homeRouteFor, type RoleName } from '../../shared/roles';
 import { tcheckOn, visitorsOnlyPath } from '../../lib/products';
+import { AvatarImg } from '../AvatarImg';
 
 // P2: nav items live in navConfig.ts as plain data (icon names); this maps the names to components.
 const ICONS: Record<IconName, React.ComponentType<{ size?: number }>> = { ShieldCheck, BarChart3, Battery, BookOpen, Calendar, CalendarClock, ClipboardList, DoorOpen, Eye, FileBarChart, FileText, GraduationCap, IdCard, Layers, LayoutDashboard, LifeBuoy, Link2, MailCheck, Megaphone, MessageSquare, MessageSquareQuote, Network, Plug, Presentation, Radar, Radio, ScanEye, ScrollText, School, Settings, ShieldAlert, Siren, Smartphone, Sparkles, Star, Tags, UploadCloud, UserCheck, Users, Users2, Wrench };
@@ -473,8 +474,9 @@ function ProfileMenu({
         )}
       >
         <span className="relative flex-shrink-0">
-          <span className={clsx(`flex w-7 h-7 rounded-full bg-gradient-to-br ${roleAccent} items-center justify-center text-white text-[10.5px] font-semibold tracking-[0.02em]`)}>
+          <span className={clsx(`relative overflow-hidden flex w-7 h-7 rounded-full bg-gradient-to-br ${roleAccent} items-center justify-center text-white text-[10.5px] font-semibold tracking-[0.02em]`)}>
             {user?.firstName?.[0]}{user?.lastName?.[0]}
+            <AvatarImg url={user?.avatarUrl} />
           </span>
           <span className="absolute -bottom-px -right-px w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-[color:var(--sb-bg)]" aria-hidden="true" />
         </span>

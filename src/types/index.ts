@@ -526,7 +526,7 @@ export interface ClassSession {
 export interface AttendanceRecord {
   id: string;
   userId: string;
-  user?: Pick<User, 'id' | 'firstName' | 'lastName' | 'studentId'>;
+  user?: Pick<User, 'id' | 'firstName' | 'lastName' | 'studentId' | 'avatarUrl'>;
   classId: string;
   class?: ClassSession;
   checkInAt: string;
@@ -1088,8 +1088,8 @@ export interface AdminConversationDetail {
   conversation: {
     id: string;
     kind: 'DIRECT' | 'CLASS' | 'COURSE' | 'SCHOOL';
-    user1: Pick<User, 'id' | 'firstName' | 'lastName' | 'role'> | null;
-    user2: Pick<User, 'id' | 'firstName' | 'lastName' | 'role'> | null;
+    user1: Pick<User, 'id' | 'firstName' | 'lastName' | 'role' | 'avatarUrl'> | null;
+    user2: Pick<User, 'id' | 'firstName' | 'lastName' | 'role' | 'avatarUrl'> | null;
     room: ConversationRoomInfo | null;
   };
   messages: (Message & {
@@ -1114,8 +1114,8 @@ export interface MessageFlag {
   conversation?: {
     id: string;
     kind?: 'DIRECT' | 'CLASS' | 'COURSE' | 'SCHOOL';
-    user1: Pick<User, 'id' | 'firstName' | 'lastName' | 'role'> | null;
-    user2: Pick<User, 'id' | 'firstName' | 'lastName' | 'role'> | null;
+    user1: Pick<User, 'id' | 'firstName' | 'lastName' | 'role' | 'avatarUrl'> | null;
+    user2: Pick<User, 'id' | 'firstName' | 'lastName' | 'role' | 'avatarUrl'> | null;
     room?: ConversationRoomInfo | null;
   };
   createdAt: string;

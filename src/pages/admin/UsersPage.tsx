@@ -13,6 +13,7 @@ import { TablePager } from '../../components/ui/TablePager';
 import { Plus, CheckCircle, XCircle, Eye, UserPlus, Trash2, ShieldPlus, Search, ScanEye } from 'lucide-react';
 import { clsx } from 'clsx';
 import type { User, School } from '../../types';
+import { AvatarImg } from '../../components/AvatarImg';
 
 const statusColor = { PENDING: 'yellow' as const, APPROVED: 'green' as const, REJECTED: 'red' as const, DEACTIVATED: 'gray' as const, DELETED: 'gray' as const };
 
@@ -201,8 +202,9 @@ export function UsersPage() {
                   <td className="py-4 pl-6 pr-0 text-xs tabular-nums text-gray-400">{offset + i + 1}</td>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-slate-100 to-slate-200 dark:from-white/10 dark:to-white/5 flex items-center justify-center text-slate-500 dark:text-gray-400 font-bold text-xs ring-2 ring-white dark:ring-slate-800">
+                      <div className="relative overflow-hidden w-10 h-10 rounded-full bg-gradient-to-br from-slate-100 to-slate-200 dark:from-white/10 dark:to-white/5 flex items-center justify-center text-slate-500 dark:text-gray-400 font-bold text-xs ring-2 ring-white dark:ring-slate-800">
                         {u.firstName[0]}{u.lastName[0]}
+                        <AvatarImg url={u.avatarUrl} />
                       </div>
                       <div>
                         <div className="text-sm font-bold text-gray-900 dark:text-white">{u.firstName} {u.lastName}</div>

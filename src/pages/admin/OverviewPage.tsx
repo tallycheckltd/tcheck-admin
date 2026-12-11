@@ -10,6 +10,7 @@ import { Badge } from '../../components/ui/Badge';
 import { StatCard } from '../../components/ui/StatCard';
 import type { DashboardStats, ExecutiveSummary, SchoolStats } from '../../types';
 import { formatCheckInType } from '../../utils/checkInTypeLabel';
+import { AvatarImg } from '../../components/AvatarImg';
 
 /** §18.4 — VC/DVC see institutional macro-analytics instead of the operational widgets below
  * (Total Classes, Recent Check-ins, etc.), which assume day-to-day classroom involvement. */
@@ -311,8 +312,9 @@ export function OverviewPage() {
             {stats?.recentAttendances?.slice(0, 10).map((a) => (
               <div key={a.id} className="flex items-center justify-between py-1 group">
                 <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-sm font-bold shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
+                  <div className="relative overflow-hidden w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-sm font-bold shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
                     {a.user?.firstName?.[0]}{a.user?.lastName?.[0]}
+                    <AvatarImg url={a.user?.avatarUrl} />
                   </div>
                   <div>
                     <p className="text-sm font-bold text-gray-900 dark:text-white">

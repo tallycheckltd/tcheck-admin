@@ -6,6 +6,7 @@ import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { User as UserIcon, Mail, ShieldCheck, KeyRound, CheckCircle2 } from 'lucide-react';
 import { ROLE_LABEL } from '../lib/rbac';
+import { AvatarImg } from '../components/AvatarImg';
 
 /** Every dashboard role's own account page — deliberately view-only for identity fields (name,
  * email). A school's admin account is provisioned by Tcheck/the school's own super admin, not
@@ -51,8 +52,9 @@ export function ProfilePage() {
 
       <GlassCard>
         <div className="flex items-center gap-4 mb-5">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg shadow-blue-500/25 flex items-center justify-center text-white font-bold text-xl shrink-0">
+          <div className="relative overflow-hidden w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg shadow-blue-500/25 flex items-center justify-center text-white font-bold text-xl shrink-0">
             {user.firstName[0]?.toUpperCase()}{user.lastName[0]?.toUpperCase()}
+            <AvatarImg url={user.avatarUrl} />
           </div>
           <div className="min-w-0">
             <p className="font-bold text-gray-900 dark:text-white truncate">{user.firstName} {user.lastName}</p>
